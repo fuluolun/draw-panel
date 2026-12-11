@@ -181,6 +181,7 @@ const B={mode:null,base:null,comfy:null};   // mode: direct|proxy
 const PH={'X-Pinggy-No-Screen':'1'};
 async function api(path,opt={}){
   if(!B.mode)throw new Error('绘图服务没有连接');
+  if(B.mode=='blind')throw new Error('旧版会话不支持此功能');
   const url=B.mode=='direct'?B.comfy+'/'+path:B.base+'/comfy/'+path;
   const o={...opt,headers:{...(opt.headers||{}),...(B.mode=='proxy'?PH:{})}};
   const r=await fetch(url,o);if(!r.ok)throw new Error('HTTP '+r.status);return r;
@@ -188,7 +189,7 @@ async function api(path,opt={}){
 const blobCache=new Map();
 function viewUrl(i,prev){return `view?filename=${encodeURIComponent(i.filename)}&subfolder=${encodeURIComponent(i.subfolder||'')}&type=output${prev?'&preview=webp;85':''}`}
 async function setImg(el,i,prev){
-  if(B.mode=='direct'){el.src=B.comfy+'/'+viewUrl(i,prev);return}
+  if(B.mode=='direct'||B.mode=='blind'){el.src=B.comfy+'/'+viewUrl(i,prev);return}
   const k=viewUrl(i,prev);if(blobCache.has(k)){el.src=blobCache.get(k);return}
   try{const b=await (await api(k)).blob();const u=URL.createObjectURL(b);blobCache.set(k,u);el.src=u}catch(e){el.alt='图片已过期'}
 }
@@ -196,9 +197,9 @@ async function probe(url,timeout=8000){
   const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);
   try{const r=await fetch(url+'/system_stats',{signal:c.signal,cache:'no-store'});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}
 }
-async function reachable(url){ // 不需要 CORS 的可达性检测
-  const c=new AbortController();const t=setTimeout(()=>c.abort(),8000);
-  try{await fetch(url+'/system_stats',{mode:'no-cors',signal:c.signal,cache:'no-store'});return true}catch(e){return false}finally{clearTimeout(t)}
+function reachable(url){ // 不需要 CORS 的可达性检测：加载 ComfyUI 前端自带的图标（隧道失效时 Cloudflare 返回 HTML，加载会失败）
+  return new Promise(res=>{const im=new Image();const t=setTimeout(()=>{im.src='';res(false)},8000);
+    im.onload=()=>{clearTimeout(t);res(true)};im.onerror=()=>{clearTimeout(t);res(false)};im.src=url+'/assets/favicon.ico?_='+Date.now()})
 }
 async function proxyStats(base){
   const c=new AbortController();const t=setTimeout(()=>c.abort(),10000);
@@ -242,14 +243,12 @@ async function status(){
   if(cand){
     stats=await probe(cand);
     if(stats){B.mode='direct';B.comfy=cand;B.base=null}
-    else if(await reachable(cand)){            // 在线但没有 CORS（旧版 v2）→ 走云电脑代理
-      await refreshProxy();
-      if(N.proxy){stats=await proxyStats(N.proxy);if(stats){B.mode='proxy';B.base=N.proxy;B.comfy=cand}}
-      if(!stats){B.mode=null;SV={phase:'noproxy',now};renderStatus();return}
+    else if(await reachable(cand)){            // 在线但没有 CORS（旧版 v2）→ 简化模式：盲提交 + 按文件名取图
+      B.mode='blind';B.comfy=cand;B.base=null;stats={devices:[],blind:true};
     }else B.mode=null;
   }
   let q={running:0,pending:0};
-  if(stats){try{const j=await (await api('queue')).json();q={running:j.queue_running.length,pending:j.queue_pending.length}}catch(e){}}
+  if(stats&&B.mode!='blind'){try{const j=await (await api('queue')).json();q={running:j.queue_running.length,pending:j.queue_pending.length}}catch(e){}}
   let phase;
   const startRef=Math.max(N.ack_ts,startClicked/1000);
   if(stats)phase=(window.stopSent&&now-window.stopSent<300&&N.stopped_ts<window.stopSent)?'stopping':'online';
@@ -268,13 +267,16 @@ function renderStatus(){
   const r=SV,st=$('#st'),svc=$('#svc');
   if(r.phase=='online'||r.phase=='stopping'){
     const d=(r.stats.devices||[])[0]||{};const gb=x=>x?(x/1073741824).toFixed(1):'?';
+    if(r.stats.blind){st.innerHTML=`<span><i class="dot on"></i><b>绘图服务在线</b></span><span class="pill">旧版会话 · 简化模式</span>`;
+      svc.innerHTML=`<div class="expl">⏰ 本次是旧版会话（今晚 ${r.ends_at?hhmm(r.ends_at):'20:00'} 左右结束），不显示显卡/队列和服务器画廊，生成和查看图片正常。下次启动的新版会话功能完整，并会闲置 30 分钟自动关闭。</div>`;}
+    else{
     st.innerHTML=`<span><i class="dot on"></i><b>${r.phase=='stopping'?'正在关闭…':'绘图服务在线'}</b></span>
      <span class="pill">GPU：${(d.name||'').replace(/^cuda:\d+\s*/,'').replace(/ : .*/,'')||'未知'}</span>
      <span class="pill">显存 ${d.vram_total?gb(d.vram_total-d.vram_free):'?'} / ${gb(d.vram_total)} GB</span>
      <span class="pill">队列：运行 ${r.q.running} · 等待 ${r.q.pending}</span>
      ${r.can_stop&&r.phase=='online'?'<button class="stopbtn" id="stopb">立即关闭</button>':''}`;
-    svc.innerHTML=`<div class="expl">${r.can_stop?'💤 闲置 30 分钟（没有生成任务）会自动关闭，节省 GPU 额度。':'⏰ 本次会话是旧版本，不会自动关闭。'}${r.ends_at?` 最晚 ${hhmm(r.ends_at)} 左右结束。`:''}${B.mode=='proxy'?' <span style="opacity:.7">（经云电脑中转）</span>':''}</div>`;
-    const sb=$('#stopb');if(sb)sb.onclick=stopSvc;
+    svc.innerHTML=`<div class="expl">${r.can_stop?'💤 闲置 30 分钟（没有生成任务）会自动关闭，节省 GPU 额度。':'⏰ 本次会话是旧版本，不会自动关闭。'}${r.ends_at?` 最晚 ${hhmm(r.ends_at)} 左右结束。`:''}</div>`;
+    const sb=$('#stopb');if(sb)sb.onclick=stopSvc;}
   }else if(r.phase=='starting'){
     const el=r.since?Math.max(0,r.now-r.since):0;
     st.innerHTML=`<span><i class="dot" style="background:var(--warn);box-shadow:0 0 10px var(--warn)"></i><b>绘图服务启动中…</b></span>`;
@@ -345,7 +347,7 @@ function render(box,items,empty){box.innerHTML='';
   box.appendChild(g)}
 function renderMine(){const h=hist();const b=$('#mine');render(b,h,'还没有作品，写点什么然后点「生成」吧');
   if(h.length){const c=document.createElement('button');c.className='clr';c.textContent='清空本机记录';c.onclick=()=>{if(confirm('只清除本页记录，不删除服务器上的图片。')){localStorage.removeItem(KEY);renderMine()}};b.prepend(c)}}
-async function renderGal(){const b=$('#gal');b.innerHTML='<div class="empty">加载中…</div>';
+async function renderGal(){const b=$('#gal');if(B.mode=='blind'){b.innerHTML='<div class="empty">旧版会话不支持服务器画廊，请看「我的作品」。下次启动的新版会话支持。</div>';return}b.innerHTML='<div class="empty">加载中…</div>';
   try{const h=await (await api('history?max_items=60')).json();const items=[];
     for(const v of Object.values(h)){if(!v.status||v.status.status_str!='success')continue;let ts=0;
       for(const m of v.status.messages||[])if(m[0]=='execution_success')ts=m[1].timestamp||0;
@@ -358,7 +360,7 @@ function showLB(){const it=LB[li];setImg($('#lbimg'),it,false);
   $('#lbmeta').textContent=it.prompt?`${it.prompt}${it.seed?'  ·  种子 '+it.seed:''}`:it.filename;$('#lbcp').style.display=it.prompt?'':'none'}
 $('#lbdl').onclick=async e=>{e.preventDefault();const it=LB[li];
   try{const b=await (await api(viewUrl(it,false))).blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=it.filename;a.click()}
-  catch(err){if(B.mode=='direct')window.open(B.comfy+'/'+viewUrl(it,false),'_blank');else toast('下载失败')}};
+  catch(err){if(B.mode=='direct'||B.mode=='blind')window.open(B.comfy+'/'+viewUrl(it,false),'_blank');else toast('下载失败')}};
 $('#prev').onclick=e=>{e.stopPropagation();li=(li-1+LB.length)%LB.length;showLB()};
 $('#next').onclick=e=>{e.stopPropagation();li=(li+1)%LB.length;showLB()};
 $('#lbclose').onclick=()=>$('#lb').classList.remove('on');
@@ -377,6 +379,7 @@ $('#go').onclick=async()=>{
   $('#prog').classList.add('on');$('#bar').style.width='2%';$('#progtxt').textContent='提交任务…';
   const t0=Date.now();let timer;
   try{
+    if(B.mode=='blind'){await genBlind(d,t0,est);return}
     const r=await api('prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:buildGraph(d)})});
     const j=await r.json();if(j.node_errors&&Object.keys(j.node_errors).length)throw new Error('提交失败 '+JSON.stringify(j.node_errors).slice(0,200));
     const pid=j.prompt_id;let state='pending',ahead=0;
@@ -399,6 +402,27 @@ $('#go').onclick=async()=>{
   }catch(e){$('#err').textContent='⚠ '+e.message;$('#prog').classList.remove('on')}
   finally{clearInterval(timer);busy=false;status()}
 };
+const uuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c=='x'?r:(r&3|8)).toString(16)});
+function imgExists(url){return new Promise(res=>{const im=new Image();im.onload=()=>res(true);im.onerror=()=>res(false);im.src=url})}
+async function genBlind(d,t0,est){
+  // 旧版会话没有 CORS：用 no-cors 提交（自带 prompt_id 和唯一文件名前缀），再按文件名轮询图片是否生成
+  const pid=uuid(),prefix='panel_'+pid.slice(0,8),g=buildGraph(d);g['11'].inputs.filename_prefix=prefix;
+  await fetch(B.comfy+'/prompt',{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify({prompt:g,prompt_id:pid})});
+  const timer=setInterval(()=>{const el=(Date.now()-t0)/1000;$('#bar').style.width=Math.min(95,5+90*(1-Math.exp(-el/est*1.6)))+'%';
+    $('#progtxt').textContent=`正在绘制… 已用 ${Math.round(el)} 秒（预计约 ${Math.round(est)} 秒）`},500);
+  try{
+    const first=n=>`${prefix}_${String(n).padStart(5,'0')}_.png`;
+    while(true){
+      await new Promise(r=>setTimeout(r,3000));
+      if(await imgExists(`${B.comfy}/view?filename=${first(1)}&type=output&preview=webp;50&_=${Date.now()}`))break;
+      if((Date.now()-t0)/1000>est*4+180)throw new Error('等待超时，可能生成失败（旧版会话无法读取错误信息），请重试');
+    }
+    const imgs=[];for(let k=1;k<=d.count;k++)imgs.push({filename:first(k),subfolder:'',type:'output'});
+    localStorage.setItem(KEY,JSON.stringify(imgs.map(i=>({...i,prompt:d.prompt,seed:d.seed,ts:Date.now()})).concat(hist()).slice(0,120)));
+    $('#bar').style.width='100%';$('#progtxt').textContent=`完成，用时 ${Math.round((Date.now()-t0)/1000)} 秒 · 种子 ${d.seed}`;
+    document.querySelector('.tabs button[data-t=mine]').click();renderMine();$('#mine').scrollIntoView({behavior:'smooth',block:'start'});
+  }finally{clearInterval(timer)}
+}
 (async()=>{await status();renderMine();setInterval(status,15000)})();
 </script>
 </body>
