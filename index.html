@@ -182,12 +182,33 @@ function prepare(d){
 // ===== 后端连接：直连 ComfyUI（需 CORS），否则走云电脑代理（仅旧版会话） =====
 const B={mode:null,base:null,comfy:null};   // mode: direct|proxy
 const PH={'X-Pinggy-No-Screen':'1'};
+async function reconnect(){
+  // 重新读取 ntfy 上的最新地址并探测；成功则恢复连接
+  try{await refreshNtfy()}catch(e){}
+  const cands=[];[OVERRIDE||N.url,B.lastGood,B.comfy].forEach(u=>{if(u&&!cands.includes(u))cands.push(u)});
+  for(const u of cands){if(await probeRetry(u,2)){B.mode='direct';B.comfy=u;B.lastGood=u;B.lastGoodTs=Date.now()/1000;return true}}
+  return false;
+}
 async function api(path,opt={}){
-  if(!B.mode)throw new Error('绘图服务没有连接');
   if(B.mode=='blind')throw new Error('旧版会话不支持此功能');
-  const url=B.mode=='direct'?B.comfy+'/'+path:B.base+'/comfy/'+path;
-  const o={...opt,headers:{...(opt.headers||{}),...(B.mode=='proxy'?PH:{})}};
-  const r=await fetch(url,o);if(!r.ok)throw new Error('HTTP '+r.status);return r;
+  let lastErr=null;
+  for(let i=0;i<4;i++){
+    if(B.mode!='direct'){ if(!(await reconnect())){lastErr=new Error('disconnected');await new Promise(r=>setTimeout(r,3000));continue} }
+    const url=B.comfy+'/'+path;
+    try{
+      const r=await fetch(url,opt);
+      if(r.status>=502&&r.status<=504){lastErr=new Error('HTTP '+r.status);B.mode=null;await new Promise(r=>setTimeout(r,2500));continue}
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r;
+    }catch(e){
+      if(/^HTTP 4/.test(e.message))throw e;
+      lastErr=e;B.mode=null;await new Promise(r=>setTimeout(r,2000));
+    }
+  }
+  const ph=SV.phase;
+  throw new Error(ph=='starting'?'绘图服务还在启动中（冷启动约 10-15 分钟），请等状态变成「在线」后再生成。'
+    :ph=='offline'?'绘图服务已关闭，请先点上方「🚀 启动绘图服务」。'
+    :'暂时连不上绘图服务，已自动重试多次。可能是网络波动或隧道刚重启，请稍等半分钟再点「生成」；如果一直不行，刷新页面或开 VPN 试试。');
 }
 const blobCache=new Map();
 function viewUrl(i,prev){return `view?filename=${encodeURIComponent(i.filename)}&subfolder=${encodeURIComponent(i.subfolder||'')}&type=output${prev?'&preview=webp;85':''}`}
@@ -196,6 +217,10 @@ async function setImg(el,i,prev){
   const k=viewUrl(i,prev);if(blobCache.has(k)){el.src=blobCache.get(k);return}
   try{const b=await (await api(k)).blob();const u=URL.createObjectURL(b);blobCache.set(k,u);el.src=u}catch(e){el.alt='图片已过期'}
 }
+async function probeRetry(url,tries=3){
+  for(let i=0;i<tries;i++){const r=await probe(url,i?10000:8000);if(r)return r;if(i<tries-1)await new Promise(r=>setTimeout(r,1500))}
+  return null}
+let lastGoodStats=null,probeFails=0;
 async function probe(url,timeout=8000){
   const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);
   try{const r=await fetch(url+'/system_stats',{signal:c.signal,cache:'no-store'});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}
@@ -225,11 +250,21 @@ function applyMsg(m){
 async function ntfyPoll(topic,since){
   const r=await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=${since}`,{cache:'no-store'});
   if(!r.ok)throw new Error('ntfy '+r.status);
-  return (await r.text()).split('\n').filter(l=>l.trim()).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(m=>m&&m.event=='message');
+  const txt=await r.text();
+  if(txt.trim().startsWith('{')&&txt.includes('"error"')&&!txt.includes('"event"'))throw new Error('ntfy error');
+  return txt.split('\n').filter(l=>l.trim()).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(m=>m&&m.event=='message');
 }
-let statusSince='12h',ntfyOk=null;
+let ntfyOk=null;
 async function refreshNtfy(){
-  try{const ms=await ntfyPoll(STATUS_TOPIC,statusSince);ms.forEach(applyMsg);if(ms.length)statusSince=ms[ms.length-1].id;ntfyOk=true}catch(e){ntfyOk=false}
+  let lastErr=null;
+  for(let i=0;i<3;i++){
+    try{
+      const ms=await ntfyPoll(STATUS_TOPIC,'12h');
+      ms.sort((a,b)=>(a.time||0)-(b.time||0));          // 按时间排序，最新的 URL 一定最后生效
+      ms.forEach(applyMsg);ntfyOk=true;return;
+    }catch(e){lastErr=e;await new Promise(r=>setTimeout(r,1500))}
+  }
+  ntfyOk=false;
 }
 async function refreshProxy(){
   try{const ms=await ntfyPoll(PANEL_TOPIC,'12h');let best=null;
@@ -240,29 +275,47 @@ const ntfyPub=(topic,msg)=>fetch('https://ntfy.sh/'+topic,{method:'POST',body:ms
 
 // ===== 状态机 =====
 let SV={phase:'?'},lastAct=Date.now(),busy=false,startClicked=0;
+let statusBusy=false,statusAgain=false,lastPhase=null;
 async function status(){
+  if(statusBusy){statusAgain=true;return}
+  statusBusy=true;
+  try{await statusOnce()}catch(e){console.warn('status error',e)}
+  finally{statusBusy=false;if(statusAgain){statusAgain=false;setTimeout(status,300)}}
+}
+async function statusOnce(){
   await refreshNtfy();
-  const now=Date.now()/1000,cand=OVERRIDE||N.url||V2_URL;let stats=null;
-  if(cand){
-    stats=await probe(cand);
-    if(stats){B.mode='direct';B.comfy=cand;B.base=null}
+  const now=Date.now()/1000;
+  // 候选地址：最新 URL 消息 → 上一次连上的地址 → 旧版 v2 地址；逐个探测（每个最多 3 次）
+  const cands=[];[OVERRIDE||N.url,B.lastGood&&(now-B.lastGoodTs<6*3600)?B.lastGood:null,OVERRIDE?null:V2_URL].forEach(u=>{if(u&&!cands.includes(u))cands.push(u)});
+  let stats=null,cand=cands[0]||null;
+  for(const u of cands){
+    // 已在线的地址探测 3 次，其它候选只探 1 次
+    const r=await probeRetry(u,(B.comfy==u||u==cands[0])?3:1);
+    if(r){stats=r;cand=u;break}
+  }
+  if(stats){B.mode='direct';B.comfy=cand;B.base=null;B.lastGood=cand;B.lastGoodTs=now;lastGoodStats=stats;probeFails=0}
+  else{
+    probeFails++;
+    // 之前在线、且内核没有报告停止：短暂探测失败不立刻判定断开（保留上次状态，下一轮再试）
+    const stoppedAfter=N.stopped_ts>Math.max(N.url_ts,N.session_started);
+    if(B.lastGood&&lastGoodStats&&!stoppedAfter&&probeFails<3&&lastPhase=='online'){stats=lastGoodStats;B.mode='direct';B.comfy=B.lastGood}
     else{
       B.mode=null;
-      // 旧版 v2 会话：ComfyUI 没开 CORS，会拒绝所有跨站请求，本页无法直连 → 引导到云电脑上的临时面板
       const v2End=(N.session_started&&!N.v3)?N.session_started+11.5*3600:V2_END;
       const v3Starting=N.v3&&N.session_started>N.url_ts&&N.stopped_ts<N.session_started;
-      if(cand==V2_URL&&now<v2End&&!(N.stopped_ts>N.url_ts)&&!v3Starting){await refreshProxy();SV={phase:'legacy',now,ends_at:v2End,proxy:N.proxy,ntfyOk};renderStatus();return}
+      if(!OVERRIDE&&!N.url&&now<v2End&&!(N.stopped_ts>N.url_ts)&&!v3Starting){await refreshProxy();SV={phase:'legacy',now,ends_at:v2End,proxy:N.proxy,ntfyOk};renderStatus();return}
     }
   }
   let q={running:0,pending:0};
-  if(stats&&B.mode!='blind'){try{const j=await (await api('queue')).json();q={running:j.queue_running.length,pending:j.queue_pending.length}}catch(e){}}
+  if(stats){try{const j=await (await api('queue')).json();q={running:j.queue_running.length,pending:j.queue_pending.length}}catch(e){q=SV.q||q}}
   let phase;
   const startRef=Math.max(N.ack_ts,startClicked/1000);
   if(stats)phase=(window.stopSent&&now-window.stopSent<300&&N.stopped_ts<window.stopSent)?'stopping':'online';
   else if(startRef&&now-startRef<45*60&&N.stopped_ts<startRef&&!(N.failed_ts>startRef))phase='starting';
   else if(N.session_started>N.stopped_ts&&N.session_started>N.url_ts&&now-N.session_started<45*60)phase='starting';
   else phase='offline';
-  const since=phase=='starting'?(N.ack_ts||startClicked/1000||N.session_started):null;
+  lastPhase=phase;
+  const since=phase=='starting'?(Math.min(...[N.ack_ts,startClicked/1000,N.session_started].filter(x=>x&&now-x<45*60))||N.session_started):null;
   SV={phase,now,stats,q,since,ntfyOk,can_stop:N.v3,ends_at:N.session_started?N.session_started+11.5*3600:null,
       stage:N.stage_ts>=(since||0)-5?N.stage:'',failed:N.failed_ts>startRef?N.failed:'',busy:N.busy_ts>=startRef-5?N.busy:''};
   renderStatus();
@@ -289,7 +342,7 @@ function renderStatus(){
     st.innerHTML=`<span><i class="dot" style="background:var(--warn);box-shadow:0 0 10px var(--warn)"></i><b>绘图服务启动中…</b></span>`;
     const stage=STAGE_CN[r.stage]||(N.ack_ts>=(r.since||0)-5?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待云电脑响应…');
     svc.innerHTML=`<div class="bar" style="margin-top:4px"><i style="width:${Math.min(95,el/(13*60)*100)}%"></i></div>
-     <div class="expl" style="margin-top:6px">已用 ${mmss(el)} · 当前：${stage}<br>冷启动一般 10-15 分钟，好了会自动切换，不用刷新页面。</div>`;
+     <div class="expl" style="margin-top:6px"><b>启动中，约 ${Math.max(1,Math.ceil(15-el/60))} 分钟后可用</b>（已用 ${mmss(el)}）· 当前：${stage}<br>冷启动一般 10-15 分钟，好了会自动切换，不用刷新页面。</div>`;
   }else if(r.phase=='legacy'){
     st.innerHTML=`<span><i class="dot on"></i><b>绘图服务在线（旧版会话）</b></span>`;
     svc.innerHTML=(r.proxy?`<a class="big" style="display:block;text-align:center;text-decoration:none" href="${r.proxy}">👉 打开今天的临时面板</a>`:'<div class="expl">临时面板地址暂时没取到，请稍后刷新。</div>')+
@@ -304,7 +357,7 @@ function renderStatus(){
     $('#startb').onclick=startSvc;
   }
   const on=r.phase=='online';$('#go').disabled=busy||!on;$('#go').classList.toggle('off',!on);
-  if(!busy)$('#go').textContent=on?'✨ 生成':'✨ 生成（请先启动绘图服务）';
+  if(!busy)$('#go').textContent=on?'✨ 生成':r.phase=='starting'?'⏳ 启动中，约 '+Math.max(1,Math.ceil(15-(r.since?r.now-r.since:0)/60))+' 分钟后可生成':'✨ 生成（请先启动绘图服务）';
 }
 async function startSvc(){
   if(Date.now()-startClicked<90e3){toast('已经发送过了，请稍等');return}
@@ -409,6 +462,9 @@ document.addEventListener('keydown',e=>{if(!$('#lb').classList.contains('on'))re
 // ===== 生成 =====
 $('#go').onclick=async()=>{
   if(busy)return;$('#err').textContent='';
+  if(SV.phase!='online'&&B.mode!='direct'){
+    $('#err').textContent=SV.phase=='starting'?'⚠ 绘图服务还在启动中（冷启动约 10-15 分钟），请等状态变成「在线」后再生成。':'⚠ 绘图服务没有在运行，请先点上方「🚀 启动绘图服务」。';
+    status();return}
   const raw=$('#prompt').value.trim();if(!raw){$('#err').textContent='请先输入提示词';return}
   const d=prepare({prompt:raw,negative:$('#neg').value,mode:S.mode,size:S.size,count:+S.count,loras:applyGuard(Object.entries(S.styles).map(([id,strength])=>({id,strength}))),
     seed:S.seedmode=='f'&&$('#seed').value!==''?+$('#seed').value:null});
@@ -461,7 +517,11 @@ async function genBlind(d,t0,est){
     document.querySelector('.tabs button[data-t=mine]').click();renderMine();$('#mine').scrollIntoView({behavior:'smooth',block:'start'});
   }finally{clearInterval(timer)}
 }
-(async()=>{await status();renderMine();setInterval(status,15000)})();
+(async()=>{await status();renderMine();
+  const loop=async()=>{await status();setTimeout(loop,SV.phase=='starting'?6000:15000)};setTimeout(loop,SV.phase=='starting'?6000:15000)})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)status()});
+window.addEventListener('pageshow',()=>status());
+window.addEventListener('online',()=>status());
 </script>
 </body>
 </html>
