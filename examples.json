@@ -46,10 +46,52 @@
   "img": null,
   "note": "Pornmaster 的 LoRA 还没下载到当前云端会话；示例图为避免不合适内容不展示，只提供提示词"
  },
- "krea2": {
+ "k2_aur": {
   "p": "A barefoot girl with long black hair stands at the very edge of a rooftop on a rainy night, head slightly bowed, eyes closed, calm melancholic expression, wearing a translucent white short-sleeve dress, strong wind lifting her hair and the hem of her dress.\n\nFull-body vertical shot from a slightly high angle, 35mm lens feel, shallow depth of field, she is sharp and centered while the city behind her melts into blur.\n\nStrong backlight from behind and above, glowing white-gold rim light outlining every hair strand and the edges of the dress, the thin fabric glowing translucent, soft bloom and a gentle lens flare.\n\nDeep blue blurred night city far below, large round warm orange and cool blue bokeh, a red tower light in the distance, visible rain streaks, wet rooftop with ripples reflecting the lights under her bare feet.\n\nDark high-contrast grade, cool blue shadows separated from warm orange highlights, rich mid-tones, slight chromatic aberration.\n\nCinematic semi-realistic anime illustration, painterly brushwork, nostalgic film still, fine film grain, highly detailed.\n\nsoft even frontal fill light on the face, both eyes clearly lit and visible, bright clear facial features, no shadow crossing the face",
   "seed": 20261211,
   "k2": 1.0,
-  "img": "ex/krea2.webp"
+  "img": "ex/k2_aur.webp"
+ },
+ "k2_niji": {
+  "p": "Close-up portrait of a young woman with long silver hair and luminous violet eyes, looking over her shoulder toward the viewer, a faint smile, wearing a dark high-collar jacket with delicate silver embroidery.\n\nTight portrait framing, 85mm lens feel, very shallow depth of field, razor-sharp eyes and eyelashes, soft out-of-focus background.\n\nDramatic cinematic lighting from the left, intricate shadow patterns falling across her face and collar, a thin cool rim light on the hair.\n\nA dim neon-lit alley far behind her melting into blue and magenta bokeh.\n\nRich contrast, cool blues and magentas against warm skin tones.\n\nHigh-fidelity semi-realistic digital illustration, detailed textures on fabric, hair and skin.",
+  "seed": 20261211,
+  "k2": 0.9,
+  "img": null,
+  "note": "Krea2 模型和这个 LoRA 还没下载到当前的云端会话里（下次启动自动下载），示例图下次启动后补"
+ },
+ "k2_real": {
+  "p": "A candid photo of a young woman in a casual white t-shirt and jeans sitting on the steps of a city street café, holding a paper coffee cup, laughing and looking slightly off camera.\n\nEye-level shot, 35mm lens, natural handheld framing, shallow depth of field.\n\nSoft overcast daylight, gentle shadows, natural skin texture with visible pores and fine hair, no retouching.\n\nBlurred street with parked bicycles, pedestrians and warm shop windows.\n\nNatural muted colors, slight film-like contrast.\n\nUltra-realistic everyday photography, sharp focus on the face.",
+  "seed": 20261211,
+  "k2": 1.2,
+  "img": null,
+  "note": "Krea2 模型和这个 LoRA 还没下载到当前的云端会话里（下次启动自动下载），示例图下次启动后补"
+ },
+ "k2_cine": {
+  "p": "zy_cinematic A lone traveler in a long coat walks along an empty desert highway toward a distant gas station, a battered suitcase in one hand, long shadow stretching behind.\n\nWide anamorphic cinematic frame, low camera angle, the road leading into the horizon, subject small in the frame.\n\nLow golden hour sun behind the station, long hard shadows, a faint haze in the air, a warm glow on the dust.\n\nEndless dry desert, power lines, a flickering red neon sign, distant mountains in blue haze.\n\nTeal and orange color grading, deep blacks, soft highlight roll-off.\n\nCinematic still image from a modern road movie, subtle film grain.",
+  "seed": 20261211,
+  "k2": 0.8,
+  "img": null,
+  "note": "Krea2 模型和这个 LoRA 还没下载到当前的云端会话里（下次启动自动下载），示例图下次启动后补"
+ },
+ "k2_oil": {
+  "p": "clscoilCE_style A young woman in a deep green velvet dress sits beside a tall window reading a letter, one hand resting on a small wooden table with a blue-and-white porcelain cup and a sprig of lavender.\n\nThree-quarter length composition, slightly off-center, like a museum portrait.\n\nSoft north-window light falling on her face and the letter, warm candle glow from the right, deep chiaroscuro shadows.\n\nA dark paneled room, heavy curtain, a gilded frame faintly visible on the wall.\n\nWarm earthy palette with deep greens, ochres and creamy highlights.\n\nClassic oil painting on canvas, visible brushstrokes and impasto, craquelure, old-master technique.",
+  "seed": 20261211,
+  "k2": 0.7,
+  "img": null,
+  "note": "Krea2 模型和这个 LoRA 还没下载到当前的云端会话里（下次启动自动下载），示例图下次启动后补"
+ },
+ "k2_wc": {
+  "p": "ArsMJStyle, Watercolor, A small fishing village on a rocky coast in the early morning, colorful wooden houses stacked up the hillside, boats resting on calm water, a woman in a yellow raincoat walking a stone pier.\n\nWide establishing view from a gentle high angle, soft atmospheric perspective.\n\nPale diffused morning light with a luminous haze over the water.\n\nLoose washes of sea and sky bleeding into each other, a few seagulls, distant misty cliffs.\n\nSoft natural colors, deep soft colors in the shadows, white paper showing through the highlights.\n\nMidjourney-style watercolor painting, delicate ink linework, wet-on-wet blooms and granulating pigments.",
+  "seed": 20261211,
+  "k2": 0.8,
+  "img": null,
+  "note": "Krea2 模型和这个 LoRA 还没下载到当前的云端会话里（下次启动自动下载），示例图下次启动后补"
+ },
+ "k2_nud": {
+  "p": "Artistic nude photograph of an adult woman standing near a sunlit window in a bright minimalist apartment, one arm raised against the window frame, her face turned toward the light and relaxed.\n\nMedium-full shot from slightly below eye level, 50mm lens feel, shallow depth of field.\n\nSoft warm morning light through sheer curtains, gentle shadows shaping the figure, natural skin texture.\n\nWhite walls, a wooden floor and a plant in a ceramic pot softly out of focus.\n\nNatural warm color palette, subtle contrast.\n\nPhotorealistic fine-art photography, realistic anatomy and skin.",
+  "seed": 20261211,
+  "k2": 0.8,
+  "img": null,
+  "note": "成人向风格，示例图不展示，只提供提示词"
  }
 }

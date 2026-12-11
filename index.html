@@ -60,6 +60,7 @@ input[type=range]{accent-color:var(--ac)}
 .k2box{margin-top:12px;background:var(--card2);border:1.5px solid var(--ac);border-radius:14px;padding:12px}
 .k2box .v{font-size:13px;color:var(--ac2);float:right}.k2box input[type=range]{width:100%}
 .k2warn{margin-top:8px;font-size:12px;color:#ffcf7a}
+.k2box .grid{margin-top:10px}.sty.miss{opacity:.42}.sty .tg{display:block;margin-top:4px;font-size:11px;color:var(--ac2);word-break:break-all}
 #svc{margin-top:10px}
 .big{width:100%;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;color:#fff;background:linear-gradient(90deg,#22c58b,#35d0ff);cursor:pointer;margin:10px 0 6px}
 .big:disabled{opacity:.6;cursor:not-allowed}
@@ -126,11 +127,12 @@ input[type=range]{accent-color:var(--ac)}
   <div class="seg" id="base"></div>
   <div class="small" id="basehint" style="margin-top:6px"></div>
   <div class="k2box" id="k2box" style="display:none">
-    <b>极光旧梦 强度</b> <span class="v" id="k2v">1.00</span>
-    <input type="range" id="k2s" min="0.3" max="1.5" step="0.05" value="1.0">
-    <div class="small">1.0 = 设计强度（光感自然）；1.3–1.5 泛光和胶片感更浓（官方样图用 1.5）。采样固定 euler / simple · 10 步 · CFG 1.0 · 短边 1024 · 负向留空。</div>
-    <div class="small" style="margin-top:4px">提示词用英文长段落，按 6 段写：主体 → 镜头 → 光线 → 背景 → 色调 → 风格，结尾加一句面部补光。不用触发词。</div>
-    <div class="brow" style="margin-top:8px"><button class="exb" type="button" id="k2ex">示例 &amp; 提示词</button><button class="owf" type="button" id="k2owf" title="在 ComfyUI 里打开 Krea2 · 极光旧梦 工作流（带上当前提示词和强度）">在 ComfyUI 打开 ↗</button></div>
+    <b>Krea2 风格（可多选叠加，最多 3 个）</b>
+    <div class="grid" id="k2styles"></div>
+    <div id="k2guard" class="gwarn" style="display:none"></div>
+    <label class="gtoggle"><input type="checkbox" id="autobal2" checked> 自动平衡强度 <span class="small">（总强度超过 2.0 时按比例缩小）</span></label>
+    <div class="small" style="margin-top:8px">每张卡片可单独调强度、看示例提示词、在 ComfyUI 打开工作流。带触发词的风格会自动把触发词加到提示词最前面。采样固定 euler / simple · 10 步 · CFG 1.0 · 短边 1024 · 负向留空；一个都不选就是纯 Krea2 Turbo。</div>
+    <div class="small" style="margin-top:4px">提示词用英文长段落，按 6 段写：主体 → 镜头 → 光线 → 背景 → 色调 → 风格，结尾加一句面部补光。</div>
     <div class="k2warn" id="k2warn"></div>
   </div>
 </div>
@@ -194,22 +196,32 @@ const LORAS={nnegrat:['nnegrat_2.5d_beautyasian_v1.safetensors',''],gothic:['ZiT
  acg:['Z-image亚洲二次元细腻情感美学精致风格_沉浸LoraV1.0.safetensors','动漫风格'],pm:['Pornmaster_v1_000044700.safetensors','pronmstr']};
 const TRIG_PRE={anime:', ',acg:'，',pm:'. '};   // 触发词放在提示词最前面的风格（其余追加在末尾）
 const SIZEPX={square:[1024,1024],portrait:[832,1216],landscape:[1216,832]};
-// Krea 2 Turbo + 极光旧梦（AURORAL Nostalgia v1.1 rank64）：独立底模，不和 Z-Image 的 LoRA 混用
+// Krea 2 Turbo + Krea2 专用风格 LoRA（极光旧梦、Niji 甜点、UltraReal、电影感、油画、水彩、NSFW）：独立底模，不和 Z-Image 的 LoRA 混用
 const K2={unet:'krea2_turbo_fp8_scaled.safetensors',clip:'qwen3vl_4b_fp8_scaled.safetensors',vae:'qwen_image_vae.safetensors',lora:'krea2_auroraNostalgia-AURORAL-1.1_rank64_svd.safetensors'};
+const K2S=[{"id":"aur","n":"极光旧梦","d":"电影感逆光 · 金色轮廓光 · 泛光胶片感","f":"krea2_auroraNostalgia-AURORAL-1.1_rank64_svd.safetensors","trig":"","rec":1.0,"max":1.5,"nsfw":false},
+ {"id":"niji","n":"二次元 · Niji 甜点","d":"半写实二次元 · 发光眼睛 · 戏剧光影，适合人像特写","f":"k2_nijiSweetSpot_v3.safetensors","trig":"","rec":0.9,"max":1.5,"nsfw":false},
+ {"id":"real","n":"写实人像 · UltraReal","d":"真实相机/手机质感 · 皮肤细节","f":"k2_lenovoUltraReal_v1.safetensors","trig":"","rec":1.2,"max":2.0,"nsfw":false},
+ {"id":"cine","n":"电影感 · Cinematic Shot","d":"电影剧照 · 电影调色 · 横构图","f":"k2_cinematicShot_zy.safetensors","trig":"zy_cinematic","rec":0.8,"max":1.5,"nsfw":false},
+ {"id":"oil","n":"古典油画","d":"厚笔触的油画质感；太强会盖过画面","f":"k2_classicOil_CE_v03a.safetensors","trig":"clscoilCE_style","rec":0.7,"max":1.5,"nsfw":false},
+ {"id":"wc","n":"水彩 · MJ","d":"Midjourney 式水彩，强度可以开高","f":"k2_arsMJWatercolor_v2.safetensors","trig":"ArsMJStyle, Watercolor,","rec":0.8,"max":1.5,"nsfw":false},
+ {"id":"nud","n":"写实人体 · NSFW","d":"成人向写实写真 · 不改变脸，可配角色","f":"k2_photorealBetterNudes_v3.safetensors","trig":"","rec":0.8,"max":1.5,"nsfw":true}];   // 全是 Civitai base model = Krea 2 的 LoRA（key 名已和极光旧梦逐一核对）；文件在 kernel_v3 里下载
+const K2BY=Object.fromEntries(K2S.map(x=>[x.id,x])),K2_TOTAL_MAX=2.0,K2_MAX_STYLES=3;
 const SIZEPX_K2={square:[1024,1024],portrait:[1024,1536],landscape:[1536,1024]};   // 短边 1024
 const K2_SEC={square:75,portrait:118,landscape:118};   // 2026-12-11 T4 实测（fp8，已加载后）：832×1216 约 73 秒、1024×1536 约 117 秒；首张另加约 60 秒加载
-function buildK2({prompt,size,count,seed,k2}){
+function buildK2({prompt,size,count,seed,k2s}){
   const [w,h]=SIZEPX_K2[size]||[1024,1024];
-  return {'1':{class_type:'UNETLoader',inputs:{unet_name:K2.unet,weight_dtype:'default'}},
+  const p={'1':{class_type:'UNETLoader',inputs:{unet_name:K2.unet,weight_dtype:'default'}},
     '2':{class_type:'CLIPLoader',inputs:{clip_name:K2.clip,type:'krea2',device:'default'}},
     '3':{class_type:'VAELoader',inputs:{vae_name:K2.vae}},
-    '4':{class_type:'LoraLoaderModelOnly',inputs:{model:['1',0],lora_name:K2.lora,strength_model:+k2}},
     '5':{class_type:'CLIPTextEncode',inputs:{clip:['2',0],text:prompt}},
     '6':{class_type:'ConditioningZeroOut',inputs:{conditioning:['5',0]}},
     '7':{class_type:'EmptyLatentImage',inputs:{width:w,height:h,batch_size:count}},
-    '8':{class_type:'KSampler',inputs:{model:['4',0],positive:['5',0],negative:['6',0],latent_image:['7',0],seed,steps:10,cfg:1,sampler_name:'euler',scheduler:'simple',denoise:1}},
+    '8':{class_type:'KSampler',inputs:{model:['1',0],positive:['5',0],negative:['6',0],latent_image:['7',0],seed,steps:10,cfg:1,sampler_name:'euler',scheduler:'simple',denoise:1}},
     '9':{class_type:'VAEDecode',inputs:{samples:['8',0],vae:['3',0]}},
     '11':{class_type:'SaveImage',inputs:{filename_prefix:'panel_k2',images:['9',0]}}};
+  let m=['1',0],nid=20;   // 风格 LoRA 依次串联 LoraLoaderModelOnly（Krea2 的 LoRA 不动文本编码器，不需要 CLIP）
+  for(const l of (k2s||[])){p[String(nid)]={class_type:'LoraLoaderModelOnly',inputs:{model:m,lora_name:K2BY[l.id].f,strength_model:+l.strength}};m=[String(nid),0];nid++}
+  p['8'].inputs.model=m;return p;
 }
 function buildGraph(d){
   if(d.base=='krea2')return buildK2(d);
@@ -253,7 +265,11 @@ function prepare(d){
   const loras=(d.loras||[]).filter(l=>LORAS[l.id]).slice(0,4).map(l=>({id:l.id,strength:Math.max(0,Math.min(1.5,+l.strength||0.8))}));
   for(const l of loras){const t=LORAS[l.id][1];if(t&&!prompt.toLowerCase().includes(t.toLowerCase()))prompt=TRIG_PRE[l.id]!=null?t+TRIG_PRE[l.id]+prompt:prompt+', '+t}
   const seed=(d.seed===null||d.seed===''||isNaN(d.seed))?Math.floor(Math.random()*2**40)+1:Math.floor(+d.seed);
-  if(d.base=='krea2')return {base:'krea2',prompt:d.prompt.trim(),negative:'',loras:[],size:d.size,count:Math.max(1,Math.min(2,d.count|0||1)),seed,mode:'fast',k2:Math.max(0,Math.min(1.5,d.k2==null?1:+d.k2))};
+  if(d.base=='krea2'){
+    const ks=(d.k2s||[]).filter(l=>K2BY[l.id]).slice(0,K2_MAX_STYLES).map(l=>({id:l.id,strength:Math.max(0,Math.min(K2BY[l.id].max,isNaN(+l.strength)?K2BY[l.id].rec:+l.strength))}));
+    let p=d.prompt.trim();
+    for(const l of ks){const t=K2BY[l.id].trig;if(t&&!p.toLowerCase().includes(t.toLowerCase().replace(/,\s*$/,'')))p=t+(t.endsWith(',')?' ':', ')+p}
+    return {base:'krea2',prompt:p,negative:'',loras:[],k2s:ks,size:d.size,count:Math.max(1,Math.min(2,d.count|0||1)),seed,mode:'fast'}}
   const mode=d.mode=='full'?'full':'fast',count=Math.max(1,Math.min(mode=='fast'?4:2,d.count|0||1));
   return {base:'zimage',prompt,negative:d.negative||'',loras,size:d.size,count,seed,mode};
 }
@@ -518,7 +534,7 @@ async function openExample(id){
   const e=EXS[id];if(!e){toast('这个风格暂时没有示例');return}
   $('#exT').textContent=nameOf(id)+' · 示例';$('#exP').textContent=e.p;
   $('#exI').innerHTML=e.img?`<img src="${e.img}" alt="示例图" onerror="this.outerHTML='<div class=exph>示例图加载失败</div>'">`:`<div class="exph">示例图下次启动后补<br><small>${e.note||'这个 LoRA 还没有下载到当前的云端会话里'}</small></div>`;
-  $('#exFill').onclick=()=>{applyCfg(id=='krea2'?{base:'krea2',k2:e.k2||1.0,styles:{},size:'portrait',count:1,mode:'fast',seed:e.seed||null,raw:e.p,neg:''}:{styles:{[id]:0.8},size:'square',count:1,mode:'fast',seed:null,raw:e.p,neg:''});$('#exm').classList.remove('on');window.scrollTo({top:0,behavior:'smooth'});toast('已填入示例提示词并选中「'+nameOf(id)+'」，点「生成」即可')};
+  $('#exFill').onclick=()=>{applyCfg(id.startsWith('k2_')?{base:'krea2',k2s:{[id.slice(3)]:e.k2||K2BY[id.slice(3)].rec},styles:{},size:'portrait',count:1,mode:'fast',seed:e.seed||null,raw:e.p,neg:''}:{styles:{[id]:0.8},size:'square',count:1,mode:'fast',seed:null,raw:e.p,neg:''});$('#exm').classList.remove('on');window.scrollTo({top:0,behavior:'smooth'});toast('已填入示例提示词并选中「'+nameOf(id)+'」，点「生成」即可')};
   $('#exCp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(e.p);$('#exCp').textContent='已复制 ✓';setTimeout(()=>$('#exCp').textContent='复制提示词',1200)};
   $('#exm').classList.add('on')}
 $('#exX').onclick=()=>$('#exm').classList.remove('on');$('#exm').onclick=e=>{if(e.target.id=='exm')$('#exm').classList.remove('on')};
@@ -528,8 +544,9 @@ let WFS=null;
 async function loadWFS(){if(WFS)return WFS;WFS=await (await fetch('wf.json',{cache:'no-cache'})).json();return WFS}
 function styleWorkflow(id,strength){
   const w=JSON.parse(JSON.stringify(WFS[id])),has=!!$('#prompt').value.trim();
-  if(id=='krea2'){const [kw,kh]=SIZEPX_K2[S.size]||[1024,1024],sd=S.seedmode=='f'&&$('#seed').value!==''?Math.floor(+$('#seed').value):Math.floor(Math.random()*2**40)+1;
-    for(const n of w.nodes){if(n.type=='CLIPTextEncode'&&has)n.widgets_values[0]=$('#prompt').value.trim();
+  if(id.startsWith('k2_')){const [kw,kh]=SIZEPX_K2[S.size]||[1024,1024],sd=S.seedmode=='f'&&$('#seed').value!==''?Math.floor(+$('#seed').value):Math.floor(Math.random()*2**40)+1;
+    const pk=prepare({base:'krea2',prompt:$('#prompt').value||'',k2s:[{id:id.slice(3),strength}],size:S.size,count:1,seed:null});
+    for(const n of w.nodes){if(n.type=='CLIPTextEncode'&&has)n.widgets_values[0]=pk.prompt;
       else if(n.type=='LoraLoaderModelOnly')n.widgets_values[1]=Math.round(strength*100)/100;
       else if(n.type=='EmptyLatentImage'){n.widgets_values[0]=kw;n.widgets_values[1]=kh}
       else if(n.type=='KSampler')n.widgets_values[0]=sd}
@@ -584,7 +601,7 @@ setInterval(()=>{if(SV.phase=='online'&&N.v3&&!document.hidden&&Date.now()-lastA
 // ===== 强度保护 =====
 const TOTAL_MAX=1.2,AES_ALONE_MAX=0.8,MAX_STYLES=3;
 let autobal=(()=>{try{return localStorage.getItem('autobal')!=='0'}catch(e){return true}})();
-const nameOf=id=>id=='krea2'?'Krea2 · 极光旧梦':(STY.find(s=>s.id==id)||{n:id}).n;
+const nameOf=id=>id.startsWith('k2_')?'Krea2 · '+K2BY[id.slice(3)].n:(STY.find(s=>s.id==id)||{n:id}).n;
 {const box=$('#styles');const w=document.createElement('div');w.innerHTML=`<div id="guardwarn" class="gwarn" style="display:none"></div>
  <label class="gtoggle"><input type="checkbox" id="autobal" ${autobal?'checked':''}> 自动平衡强度 <span class="small">（总强度超过 1.2 时按比例缩小；「唯美大片」单独使用最高 0.8）</span></label>`;
  box.parentNode.insertBefore(w,$('h2',box.parentNode)?null:box.nextSibling);
@@ -619,7 +636,7 @@ const STY=[{id:'nnegrat',n:'厚涂 2.5D',d:'半写实 · 亚洲美人'},{id:'got
  {id:'acg',n:'亚洲二次元·细腻情感',d:'日系动漫 · 触发词「动漫风格」· 推荐 0.8'},{id:'pm',n:'Pornmaster',d:'写实成人向底风格 · 触发词 pronmstr · 推荐 0.8'}];
 const SIZES=[['square','方 1024×1024'],['portrait','竖 832×1216'],['landscape','横 1216×832']];
 const MODES=[['fast','快速 · 约30秒'],['full','精修+高清 · 约3-4分钟']];
-let S={styles:{},size:'square',count:1,mode:'fast',seedmode:'r',base:'zimage',k2:1.0};
+let S={styles:{},size:'square',count:1,mode:'fast',seedmode:'r',base:'zimage',k2s:{aur:1.0}};
 STY.forEach(s=>{const el=document.createElement('div');el.className='sty';
   el.innerHTML=`<b>${s.n}</b><small>${s.d}</small><div class="sl"><span class="v">0.8</span><input type="range" min="0.1" max="1" step="0.05" value="0.8"></div><div class="brow"><button class="exb" type="button">示例 &amp; 提示词</button><button class="owf" type="button" title="在 ComfyUI 里打开这个风格的工作流（会带上你当前的提示词和强度）">在 ComfyUI 打开 ↗</button></div>`;
   el.querySelector('.owf').onclick=e=>{e.stopPropagation();openInComfy(s.id,+r.value)};
@@ -631,7 +648,7 @@ STY.forEach(s=>{const el=document.createElement('div');el.className='sty';
 function seg(id,items,key,cb){const box=$(id);items.forEach(([v,t])=>{const b=document.createElement('button');b.textContent=t;b.dataset.v=v;if(S[key]==v)b.className='on';
   b.onclick=()=>{S[key]=v;[...box.children].forEach(c=>c.classList.toggle('on',c==b));cb&&cb()};box.appendChild(b)})}
 seg('#size',SIZES,'size');seg('#count',[1,2,3,4].map(x=>[x,x+' 张']),'count',hint);seg('#mode',MODES,'mode',hint);
-seg('#base',[['zimage','Z-Image Turbo'],['krea2','Krea2 · 极光旧梦']],'base',()=>setBase(S.base));
+seg('#base',[['zimage','Z-Image Turbo'],['krea2','Krea2 Turbo · 风格 LoRA']],'base',()=>setBase(S.base));
 function setBase(b){S.base=b=='krea2'?'krea2':'zimage';const k=S.base=='krea2';
   [...$('#base').children].forEach(c=>c.classList.toggle('on',c.dataset.v==S.base));
   $('#k2box').style.display=k?'':'none';$('#stycard').style.display=k?'none':'';
@@ -640,19 +657,52 @@ function setBase(b){S.base=b=='krea2'?'krea2':'zimage';const k=S.base=='krea2';
   [...$('#size').children].forEach(c=>c.textContent=lab[c.dataset.v]);
   [...$('#count').children].forEach(c=>c.style.display=k&&+c.dataset.v>2?'none':'');
   if(k&&S.count>2)setSeg('#count','count',2);
-  $('#basehint').textContent=k?`Krea 2 Turbo（fp8）+ 极光旧梦 v1.1 光影 LoRA：电影感逆光、金色轮廓光、柔和泛光、胶片颗粒。上面的 Z-Image 风格在这个模式下不使用。T4 实测：1024×1536 单张约 2 分钟、方图约 75 秒；切换到这个模式后的第一张另加约 1 分钟加载模型。`
+  $('#basehint').textContent=k?`Krea 2 Turbo（fp8）+ Krea2 专用风格 LoRA：极光旧梦、二次元 Niji、写实人像、电影感、油画、水彩、NSFW（Z-Image 的风格 LoRA 和 Krea2 结构不同，不能混用）。T4 实测：1024×1536 单张约 2 分钟、方图约 75 秒；切换到这个模式后的第一张另加约 1 分钟加载模型。`
     :'Z-Image Turbo：速度快，可叠加下面的风格 LoRA。';
   hint();k2Check()}
-$('#k2s').oninput=()=>{S.k2=+$('#k2s').value;$('#k2v').textContent=S.k2.toFixed(2)};
-$('#k2ex').onclick=()=>openExample('krea2');$('#k2owf').onclick=()=>openInComfy('krea2',S.k2);
-let K2OK=null,K2AT=null;   // 当前会话是否已有 Krea2 模型（读 ComfyUI 的模型列表）
+// Krea2 风格卡片（多选叠加，每个单独强度；选中顺序 = LoRA 串联顺序）
+K2S.forEach(x=>{const el=document.createElement('div');el.className='sty';el.dataset.id=x.id;
+  el.innerHTML=`<b>${x.n}${x.nsfw?' 🔞':''}</b><small>${x.d}</small><small class="tg">推荐 ${x.rec.toFixed(1)}（最高 ${x.max}）· ${x.trig?'触发词 '+x.trig.replace(/,\s*$/,''):'无触发词'}</small><div class="sl"><span class="v">${x.rec.toFixed(2)}</span><input type="range" min="0.1" max="${x.max}" step="0.05" value="${x.rec}"></div><div class="brow"><button class="exb" type="button">示例 &amp; 提示词</button><button class="owf" type="button" title="在 ComfyUI 里打开这个风格的 Krea2 工作流（会带上你当前的提示词和强度）">在 ComfyUI 打开 ↗</button></div>`;
+  const r=el.querySelector('input'),v=el.querySelector('.v');
+  el.querySelector('.owf').onclick=e=>{e.stopPropagation();openInComfy('k2_'+x.id,+r.value)};
+  el.querySelector('.exb').onclick=e=>{e.stopPropagation();openExample('k2_'+x.id)};
+  r.oninput=()=>{v.textContent=(+r.value).toFixed(2);if(S.k2s[x.id]!=null)S.k2s[x.id]=+r.value;k2Guard()};r.onclick=e=>e.stopPropagation();
+  el.onclick=()=>{if(S.k2s[x.id]!=null){delete S.k2s[x.id];el.classList.remove('sel')}else{
+      if(el.classList.contains('miss')){toast('当前云端会话里还没有这个 LoRA，重新启动后才有');return}
+      if(Object.keys(S.k2s).length>=K2_MAX_STYLES){toast('最多同时选择 '+K2_MAX_STYLES+' 个风格');return}S.k2s[x.id]=+r.value;el.classList.add('sel')}k2Guard()};
+  $('#k2styles').appendChild(el)});
+function k2Sync(){document.querySelectorAll('#k2styles .sty').forEach(el=>{const id=el.dataset.id,on=S.k2s[id]!=null;el.classList.toggle('sel',on);
+  if(on){const r=el.querySelector('input');r.value=S.k2s[id];el.querySelector('.v').textContent=(+S.k2s[id]).toFixed(2)}});k2Guard()}
+function k2Warnings(){
+  const ids=Object.keys(S.k2s),w=[];if(!ids.length)return w;
+  const total=ids.reduce((a,i)=>a+S.k2s[i],0);
+  if(total>K2_TOTAL_MAX+1e-6)w.push(`总强度 ${total.toFixed(2)} 超过 ${K2_TOTAL_MAX}，叠加过强容易画面发糊、过饱和。${autobal?'已开启「自动平衡强度」，生成时会自动按比例缩小到 '+K2_TOTAL_MAX+'。':'建议降低强度，或开启「自动平衡强度」。'}`);
+  const real=ids.filter(i=>['real','nud'].includes(i)),art=ids.filter(i=>['niji','oil','wc'].includes(i));
+  if(real.length&&art.length)w.push(`「${real.map(i=>K2BY[i].n).join('」「')}」（写实）和「${art.map(i=>K2BY[i].n).join('」「')}」（二次元/绘画）方向相反，叠加容易画风混乱。建议只保留其中一类。`);
+  if(ids.includes('oil')&&ids.includes('wc'))w.push('「古典油画」和「水彩」是两种不同的画材，同时用会互相打架，建议只选一个。');
+  if(ids.includes('nud')&&ids.includes('real'))w.push('「写实人体」和「写实人像」都在改皮肤质感，同时用容易塑料感，建议降低其中一个的强度。');
+  return w}
+function k2Guard(){const w=k2Warnings(),el=$('#k2guard');el.style.display=w.length?'block':'none';el.innerHTML=w.map(x=>'⚠ '+x).join('<br>')}
+function balanceK2(ls){
+  if(!autobal)return null;ls=ls.map(l=>({...l}));const total=ls.reduce((a,l)=>a+l.strength,0);
+  if(ls.length>1&&total>K2_TOTAL_MAX+1e-6){const k=K2_TOTAL_MAX/total;ls.forEach(l=>l.strength=Math.round(l.strength*k*100)/100);return ls}
+  return null}
+$('#autobal2').checked=autobal;
+$('#autobal2').onchange=e=>{autobal=e.target.checked;$('#autobal').checked=autobal;try{localStorage.setItem('autobal',autobal?'1':'0')}catch(x){}guardCheck();k2Guard()};
+$('#autobal').addEventListener('change',()=>{$('#autobal2').checked=autobal;k2Guard()});
+let K2OK=null,K2AT=null,K2HAVE=null;   // 当前会话是否已有 Krea2 模型 / 哪些 Krea2 LoRA（读 ComfyUI 的模型列表）
 async function k2Check(force){
   if(S.base!='krea2'){$('#k2warn').textContent='';return}
-  if(!(SV.phase=='online'&&B.mode=='direct')){$('#k2warn').textContent='';return null}
-  if(K2AT!==B.comfy||force){K2AT=B.comfy;K2OK=null;
-    try{const j=await (await api('object_info/UNETLoader')).json();K2OK=JSON.stringify(j).includes(K2.unet)}catch(e){K2OK=null}}
-  $('#k2warn').textContent=K2OK===false?'⚠ 当前这次云端会话里还没有 Krea2 模型（它是用旧脚本启动的）。关闭后重新点「🚀 启动」，新会话会自动下载（启动多约 2-3 分钟）。':'';
+  if(!(SV.phase=='online'&&B.mode=='direct')){$('#k2warn').textContent='';K2HAVE=null;k2Mark();return null}
+  if(K2AT!==B.comfy||force){K2AT=B.comfy;K2OK=null;K2HAVE=null;
+    try{const j=await (await api('object_info/UNETLoader')).json();K2OK=JSON.stringify(j).includes(K2.unet)}catch(e){K2OK=null}
+    if(K2OK){try{const j=await (await api('object_info/LoraLoaderModelOnly')).json();K2HAVE=j.LoraLoaderModelOnly.input.required.lora_name[0]}catch(e){K2HAVE=null}}}
+  const miss=K2HAVE?K2S.filter(x=>!K2HAVE.includes(x.f)):[];k2Mark();
+  $('#k2warn').textContent=K2OK===false?'⚠ 当前这次云端会话里还没有 Krea2 模型（它是用旧脚本启动的）。关闭后重新点「🚀 启动」，新会话会自动下载（启动多约 2-3 分钟）。'
+    :miss.length?`⚠ 当前这次云端会话里还没有这些 Krea2 风格：${miss.map(x=>x.n).join('、')}（灰色卡片不能选）。关闭后重新点「🚀 启动」，新会话会自动下载。`:'';
   return K2OK}
+function k2Mark(){document.querySelectorAll('#k2styles .sty').forEach(el=>{const x=K2BY[el.dataset.id];el.classList.toggle('miss',!!(K2HAVE&&!K2HAVE.includes(x.f)))})}
+k2Sync();
 function hint(){if(S.base=='krea2'){$('#modehint').textContent='';return}let t=S.mode=='full'?'先出图 → 人脸修复 → 4x 放大 → 二次精绘；出图尺寸约 1.5 倍。精修模式最多 2 张。':'直接出图，速度最快。';
   if(S.styles.aes!=null)t+=' ⚠ 已选「唯美大片」：采样更慢。';$('#modehint').textContent=t;
   if(S.mode=='full'&&S.count>2){S.count=2;[...$('#count').children].forEach(c=>c.classList.toggle('on',c.dataset.v==2))}}
@@ -682,7 +732,8 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.que
   $('#mine').style.display=b.dataset.t=='mine'?'':'none';$('#gal').style.display=b.dataset.t=='gal'?'':'none';if(b.dataset.t=='gal')renderGal()});
 function setSeg(id,key,val){S[key]=val;[...$(id).children].forEach(c=>c.classList.toggle('on',c.dataset.v==String(val)))}
 function applyCfg(c){
-  S.styles={};setBase(c.base||'zimage');if(c.k2!=null){S.k2=+c.k2;$('#k2s').value=c.k2;$('#k2v').textContent=(+c.k2).toFixed(2)}
+  S.styles={};if(c.base=='krea2'){S.k2s={};if(c.k2s){for(const [k,v] of Object.entries(c.k2s))if(K2BY[k])S.k2s[k]=+v}else if(c.k2!=null)S.k2s={aur:+c.k2};k2Sync()}   // 旧记录只有极光旧梦强度 c.k2
+  setBase(c.base||'zimage');
   document.querySelectorAll('#styles .sty').forEach((el,k)=>{const id=STY[k].id,on=c.styles&&c.styles[id]!=null;el.classList.toggle('sel',on);
     if(on){S.styles[id]=+c.styles[id];el.querySelector('input').value=c.styles[id];el.querySelector('.v').textContent=(+c.styles[id]).toFixed(2)}});
   if(c.size&&SIZEPX[c.size])setSeg('#size','size',c.size);
@@ -702,7 +753,7 @@ function cfgFromGraph(g){   // 服务器画廊的图：从 ComfyUI 记录的工�
   try{const ids=Object.fromEntries(Object.entries(LORAS).map(([id,v])=>[v[0],id])),c={styles:{},mode:'fast',count:1,seed:null};let full=false;
     for(const n of Object.values(g)){const i=n.inputs||{};
       if(n.class_type=='UNETLoader'&&i.unet_name==K2.unet)c.base='krea2';
-      else if(n.class_type=='LoraLoaderModelOnly'&&i.lora_name==K2.lora)c.k2=+i.strength_model;
+      else if(n.class_type=='LoraLoaderModelOnly'&&K2S.some(x=>x.f==i.lora_name)){c.k2s=c.k2s||{};c.k2s[K2S.find(x=>x.f==i.lora_name).id]=+i.strength_model}
       else if(n.class_type=='EmptyLatentImage'){c.count=i.batch_size;const k=Object.entries(SIZEPX_K2).find(([,v])=>v[0]==i.width&&v[1]==i.height);if(k)c.size=k[0]}
       else if(n.class_type=='LoraLoaderModelOnly'&&ids[i.lora_name])c.styles[ids[i.lora_name]]=+i.strength_model;
       else if(n.class_type=='CLIPTextEncode'&&!c.raw)c.raw=i.text;
@@ -733,7 +784,9 @@ $('#go').onclick=async()=>{
   const K2M=S.base=='krea2';
   if(K2M&&B.mode=='blind'){$('#err').textContent='⚠ 旧版会话不支持 Krea2，请重新启动绘图服务。';return}
   if(K2M&&(await k2Check(true))===false){$('#err').textContent='⚠ 当前云端会话还没有 Krea2 模型：关闭后重新点「🚀 启动」，新会话会自动下载。';return}
-  const d=prepare({base:S.base,k2:S.k2,prompt:raw,negative:$('#neg').value,mode:S.mode,size:S.size,count:+S.count,loras:K2M?[]:applyGuard(Object.entries(S.styles).map(([id,strength])=>({id,strength}))),
+  if(K2M&&K2HAVE){const ms=Object.keys(S.k2s).filter(i=>!K2HAVE.includes(K2BY[i].f));if(ms.length){$('#err').textContent='⚠ 当前云端会话里还没有这些 Krea2 风格：'+ms.map(i=>K2BY[i].n).join('、')+'。取消选择它们，或关闭后重新点「🚀 启动」（新会话会自动下载）。';return}}
+  let k2l=Object.entries(S.k2s).map(([id,strength])=>({id,strength}));if(K2M){const b=balanceK2(k2l);if(b){toast('已自动平衡强度：'+b.map(l=>K2BY[l.id].n+' '+l.strength.toFixed(2)).join('，'));k2l=b}}
+  const d=prepare({base:S.base,k2s:k2l,prompt:raw,negative:$('#neg').value,mode:S.mode,size:S.size,count:+S.count,loras:K2M?[]:applyGuard(Object.entries(S.styles).map(([id,strength])=>({id,strength}))),
     seed:S.seedmode=='f'&&$('#seed').value!==''?+$('#seed').value:null});
   busy=true;$('#go').disabled=true;$('#go').textContent='生成中…';
   CUR={pid:null,cancelled:false};$('#stopgen').style.display=B.mode=='blind'?'none':'block';$('#stopgen').disabled=false;$('#stopgen').textContent='⏹ 停止生成';
@@ -753,7 +806,7 @@ $('#go').onclick=async()=>{
       if(h[pid]){const v=h[pid];
         if(v.status&&v.status.status_str=='success'){
           const imgs=[];for(const o of Object.values(v.outputs||{}))for(const i of o.images||[])if(i.type=='output')imgs.push(i);
-          const cfg={styles:Object.fromEntries(d.loras.map(l=>[l.id,l.strength])),size:d.size,count:d.count,mode:d.mode,seed:d.seed,raw,neg:d.negative||'',base:d.base,k2:d.base=='krea2'?d.k2:undefined};   // 每张图都记下全部设置，方便「用同样设置再生成」
+          const cfg={styles:Object.fromEntries(d.loras.map(l=>[l.id,l.strength])),size:d.size,count:d.count,mode:d.mode,seed:d.seed,raw,neg:d.negative||'',base:d.base,k2s:d.base=='krea2'?Object.fromEntries(d.k2s.map(l=>[l.id,l.strength])):undefined};   // 每张图都记下全部设置，方便「用同样设置再生成」
           localStorage.setItem(KEY,JSON.stringify(imgs.map(i=>({...i,prompt:d.prompt,seed:d.seed,cfg,ts:Date.now()})).concat(hist()).slice(0,120)));
           $('#bar').style.width='100%';$('#progtxt').textContent=`完成，用时 ${Math.round((Date.now()-t0)/1000)} 秒 · 种子 ${d.seed}`;
           document.querySelector('.tabs button[data-t=mine]').click();renderMine();$('#mine').scrollIntoView({behavior:'smooth',block:'start'});break}
