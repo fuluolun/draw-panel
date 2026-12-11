@@ -45,5 +45,11 @@
   "seed": 19,
   "img": null,
   "note": "Pornmaster 的 LoRA 还没下载到当前云端会话；示例图为避免不合适内容不展示，只提供提示词"
+ },
+ "krea2": {
+  "p": "A barefoot girl with long black hair stands at the very edge of a rooftop on a rainy night, head slightly bowed, eyes closed, calm melancholic expression, wearing a translucent white short-sleeve dress, strong wind lifting her hair and the hem of her dress.\n\nFull-body vertical shot from a slightly high angle, 35mm lens feel, shallow depth of field, she is sharp and centered while the city behind her melts into blur.\n\nStrong backlight from behind and above, glowing white-gold rim light outlining every hair strand and the edges of the dress, the thin fabric glowing translucent, soft bloom and a gentle lens flare.\n\nDeep blue blurred night city far below, large round warm orange and cool blue bokeh, a red tower light in the distance, visible rain streaks, wet rooftop with ripples reflecting the lights under her bare feet.\n\nDark high-contrast grade, cool blue shadows separated from warm orange highlights, rich mid-tones, slight chromatic aberration.\n\nCinematic semi-realistic anime illustration, painterly brushwork, nostalgic film still, fine film grain, highly detailed.\n\nsoft even frontal fill light on the face, both eyes clearly lit and visible, bright clear facial features, no shadow crossing the face",
+  "seed": 20261211,
+  "k2": 1.0,
+  "img": "ex/krea2.webp"
  }
 }
