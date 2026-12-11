@@ -121,9 +121,9 @@ input[type=range]{accent-color:var(--ac)}
 
 <script>
 // ===== 配置（全是公开的 ntfy 话题名，没有任何密钥） =====
-const STATUS_TOPIC='comfy-d8b7df2a2f374e5287a6b72a0d665eae';   // Kaggle 内核发状态/网址
-const CTL_TOPIC='comfyctl-aacd068cfe75bcf13afb5ec6';          // 发给内核: stop / ping
-const START_TOPIC='comfystart-eb2626c6dd4877285ead';                                  // 发给云电脑(box): start
+const STATUS_TOPIC=new URLSearchParams(location.search).get('st')||'comfy-d8b7df2a2f374e5287a6b72a0d665eae';   // Kaggle 内核发状态/网址
+const CTL_TOPIC=new URLSearchParams(location.search).get('ctl')||'comfyctl-aacd068cfe75bcf13afb5ec6';          // 发给内核: stop / ping
+const START_TOPIC=new URLSearchParams(location.search).get('start')||'comfystart-eb2626c6dd4877285ead';                                  // 发给云电脑(box): start
 const PANEL_TOPIC='panel-a480a0a1b6fe';                         // box 代理网址(仅旧版 v2 会话用)
 const V2_URL='https://prepared-ratio-supplies-plugin.trycloudflare.com';
 const OVERRIDE=new URLSearchParams(location.search).get('comfy'); // 调试用：?comfy=<ComfyUI 地址>
