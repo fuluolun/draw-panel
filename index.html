@@ -2,58 +2,404 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f17">
 <title>云端绘图面板</title>
 <style>
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0d0f17;color:#e9ecf7;font:16px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
-.box{max-width:420px;width:calc(100% - 32px);background:#161926;border:1px solid #2a2f47;border-radius:16px;padding:22px;text-align:center}
-h1{font-size:20px;margin:0 0 12px;background:linear-gradient(90deg,#7c6cff,#35d0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
-a.btn,button{display:block;width:100%;box-sizing:border-box;margin-top:12px;padding:13px;border:0;border-radius:12px;background:linear-gradient(90deg,#7c6cff,#35d0ff);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
-.mut{color:#8b92b0;font-size:13px;word-break:break-all}
+:root{--bg:#0d0f17;--card:#161926;--card2:#1d2133;--line:#2a2f47;--txt:#e9ecf7;--mut:#8b92b0;--ac:#7c6cff;--ac2:#35d0ff;--ok:#3ddc97;--bad:#ff5d73;--warn:#ffb84d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#23204d55,transparent),radial-gradient(900px 500px at -10% 10%,#0b3a5a44,transparent),var(--bg);color:var(--txt);font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;min-height:100vh}
+.wrap{max-width:980px;margin:0 auto;padding:16px 14px calc(40px + env(safe-area-inset-bottom))}
+h1{font-size:22px;margin:6px 0 14px;display:flex;align-items:center;gap:10px}
+h1 span{background:linear-gradient(90deg,var(--ac),var(--ac2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
+.card h2{font-size:14px;color:var(--mut);margin:0 0 10px;font-weight:600;letter-spacing:.5px}
+.status{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mut);display:inline-block;margin-right:6px}
+.dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}.dot.off{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+.pill{background:var(--card2);border:1px solid var(--line);padding:3px 10px;border-radius:99px;font-size:13px;color:var(--txt)}
+.note{color:var(--warn);font-size:13px;width:100%}
+textarea,input[type=number],input[type=text]{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;color:var(--txt);padding:12px;font:inherit;outline:none}
+textarea{min-height:104px;resize:vertical}
+textarea:focus,input:focus{border-color:var(--ac)}
+details{margin-top:10px}summary{cursor:pointer;color:var(--mut);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.sty{background:var(--card2);border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;transition:.15s;user-select:none}
+.sty b{display:block;font-size:14px}.sty small{color:var(--mut);font-size:12px}
+.sty.sel{border-color:var(--ac);background:linear-gradient(160deg,#2a2660,#1d2133)}
+.sty .sl{display:none;margin-top:8px}.sty.sel .sl{display:block}
+.sty input[type=range]{width:100%}
+.sty .v{font-size:12px;color:var(--ac2);float:right}
+input[type=range]{accent-color:var(--ac)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:inline-flex;flex-wrap:wrap;max-width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button{background:none;border:0;color:var(--mut);padding:8px 14px;border-radius:9px;font:inherit;cursor:pointer}
+.seg button.on{background:var(--ac);color:#fff}
+.lbl{color:var(--mut);font-size:13px;margin:12px 0 6px}
+.go{width:100%;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:700;color:#fff;background:linear-gradient(90deg,var(--ac),var(--ac2));cursor:pointer;margin-top:4px}
+.go:disabled{opacity:.55;cursor:not-allowed}
+.prog{display:none;margin-top:12px}.prog.on{display:block}
+.bar{height:8px;background:var(--card2);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ac),var(--ac2));transition:width .6s}
+.prog p{margin:6px 0 0;color:var(--mut);font-size:13px}
+.err{color:var(--bad);font-size:14px;margin-top:8px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{flex:1;background:var(--card2);color:var(--mut);border:1px solid var(--line);border-radius:12px;padding:9px;font:inherit;cursor:pointer}
+.tabs button.on{color:#fff;border-color:var(--ac);background:#2a2660}
+.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.imgs .im{position:relative;border-radius:12px;overflow:hidden;background:var(--card2);aspect-ratio:1/1;cursor:zoom-in}
+.imgs img{width:100%;height:100%;object-fit:cover;display:block}
+.empty{color:var(--mut);text-align:center;padding:24px 0;font-size:14px}
+.lb{position:fixed;inset:0;background:#000d;backdrop-filter:blur(6px);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:50;padding:12px}
+.lb.on{display:flex}
+.lb img{max-width:100%;max-height:78vh;border-radius:10px}
+.lb .bt{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;justify-content:center}
+.lb .bt a,.lb .bt button{background:var(--card2);color:var(--txt);border:1px solid var(--line);padding:9px 16px;border-radius:10px;text-decoration:none;font:inherit;cursor:pointer}
+.lb .meta{max-width:640px;color:var(--mut);font-size:12px;margin-top:8px;text-align:center;max-height:60px;overflow:auto}
+.lb .nav{position:absolute;top:50%;font-size:34px;color:#fff;background:#0006;border:0;border-radius:50%;width:44px;height:44px;cursor:pointer}
+.small{font-size:12px;color:var(--mut)}
+#svc{margin-top:10px}
+.big{width:100%;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;color:#fff;background:linear-gradient(90deg,#22c58b,#35d0ff);cursor:pointer;margin:10px 0 6px}
+.big:disabled{opacity:.6;cursor:not-allowed}
+.stopbtn{background:none;border:1px solid #ff5d7388;color:#ff8a9a;border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;margin-left:auto}
+.expl{color:var(--mut);font-size:13px;line-height:1.7}
+.go.off{background:#2a2f47}
+.clr{background:none;border:0;color:var(--mut);font-size:12px;cursor:pointer;float:right}
 </style>
 </head>
 <body>
-<div class="box">
-<h1>🎨 云端绘图面板</h1>
-<p id="msg">正在查找当前地址…</p>
-<p id="link" class="mut"></p>
-<a id="go" class="btn" style="display:none">进入绘图面板 →</a>
-<button id="retry" style="display:none" onclick="run()">重试</button>
-<p class="mut">请把本页加入书签，地址固定不变。</p>
+<div class="wrap">
+<h1>🎨 <span>云端绘图面板</span></h1>
+
+<div class="card"><div class="status" id="st"><span><i class="dot"></i>检测中…</span></div>
+  <div id="svc"></div></div>
+
+<div class="card">
+  <h2>描述你想要的画面</h2>
+  <textarea id="prompt" placeholder="例如：一位穿汉服的少女站在樱花树下，柔和的阳光，电影感，细腻的脸部细节"></textarea>
+  <details><summary>高级：反向提示词</summary>
+    <textarea id="neg" style="min-height:60px;margin-top:8px" placeholder="不想出现的内容（仅在「唯美大片」风格 CFG&gt;1 时明显生效）"></textarea>
+  </details>
 </div>
+
+<div class="card">
+  <h2>风格（可多选叠加）</h2>
+  <div class="grid" id="styles"></div>
+</div>
+
+<div class="card">
+  <h2>参数</h2>
+  <div class="lbl" style="margin-top:0">画幅</div>
+  <div class="seg" id="size"></div>
+  <div class="lbl">生成数量</div>
+  <div class="seg" id="count"></div>
+  <div class="lbl">随机种子</div>
+  <div class="row"><div class="seg" id="seedmode"><button data-v="r" class="on">随机</button><button data-v="f">固定</button></div>
+    <input type="number" id="seed" placeholder="种子数字" style="max-width:200px;display:none"></div>
+  <div class="lbl">模式</div>
+  <div class="seg" id="mode"></div>
+  <div class="small" id="modehint" style="margin-top:6px"></div>
+</div>
+
+<button class="go" id="go">✨ 生成</button>
+<div class="prog" id="prog"><div class="bar"><i id="bar"></i></div><p id="progtxt"></p></div>
+<div class="err" id="err"></div>
+
+<div class="card" style="margin-top:16px">
+  <div class="tabs"><button data-t="mine" class="on">我的作品</button><button data-t="gal">服务器画廊</button></div>
+  <div id="mine"></div>
+  <div id="gal" style="display:none"></div>
+</div>
+<div class="small" style="text-align:center">Z-Image Turbo · 直连云端 ComfyUI</div>
+</div>
+
+<div class="lb" id="lb">
+  <button class="nav" id="prev" style="left:10px">‹</button><button class="nav" id="next" style="right:10px">›</button>
+  <img id="lbimg"><div class="meta" id="lbmeta"></div>
+  <div class="bt"><a id="lbdl" href="#">⬇ 下载</a><button id="lbcp">复制提示词</button><button id="lbclose">关闭</button></div>
+</div>
+
 <script>
-const TOPIC='panel-a480a0a1b6fe';
-const RE=/https:\/\/[a-z0-9-]+\.free\.pinggy\.net\b/;
-function pick(text){
-  let best=null;
-  for(const line of text.split('\n')){
-    if(!line.trim())continue;
-    let m;try{m=JSON.parse(line)}catch(e){continue}
-    if(m.event!=='message')continue;
-    const u=(RE.exec(m.click||'')||RE.exec(m.message||'')||[])[0];
-    if(u&&(!best||m.time>=best.time))best={url:u,time:m.time};
+// ===== 配置（全是公开的 ntfy 话题名，没有任何密钥） =====
+const STATUS_TOPIC='comfy-d8b7df2a2f374e5287a6b72a0d665eae';   // Kaggle 内核发状态/网址
+const CTL_TOPIC='comfyctl-aacd068cfe75bcf13afb5ec6';          // 发给内核: stop / ping
+const START_TOPIC='comfystart-eb2626c6dd4877285ead';                                  // 发给云电脑(box): start
+const PANEL_TOPIC='panel-a480a0a1b6fe';                         // box 代理网址(仅旧版 v2 会话用)
+const V2_URL='https://prepared-ratio-supplies-plugin.trycloudflare.com';
+const $=s=>document.querySelector(s);
+
+// ===== 工作流构建（与 server.py / build_full.py 一致） =====
+const LORAS={nnegrat:['nnegrat_2.5d_beautyasian_v1.safetensors',''],gothic:['ZiTMythG0thicL1nes.safetensors','G0thicL1nes'],
+ anime:['z-image-anime-v1.safetensors','anime illustrious'],midj:['midj-z-1.safetensors',''],awp:['AWPortrait-Z.safetensors',''],
+ nsfw:['NSFW_master_ZIT_000017532.safetensors',''],aes:['Z-Image-Aesthetic_v1.safetensors','']};
+const SIZEPX={square:[1024,1024],portrait:[832,1216],landscape:[1216,832]};
+function buildGraph({prompt,negative,loras,size,count,seed,mode}){
+  const [w,h]=SIZEPX[size]||[1024,1024],full=mode=='full',aes=loras.some(l=>l.id=='aes'),p={};
+  p['1']={class_type:'UNETLoader',inputs:{unet_name:'z_image_turbo_bf16.safetensors',weight_dtype:'default'}};
+  let m=['1',0],nid=20;
+  for(const l of loras){p[String(nid)]={class_type:'LoraLoaderModelOnly',inputs:{model:m,lora_name:LORAS[l.id][0],strength_model:+l.strength}};m=[String(nid),0];nid++}
+  p['3']={class_type:'ModelSamplingAuraFlow',inputs:{model:m,shift:3}};
+  p['4']={class_type:'CLIPLoader',inputs:{clip_name:'qwen_3_4b.safetensors',type:'lumina2',device:'default'}};
+  p['5']={class_type:'CLIPTextEncode',inputs:{text:prompt,clip:['4',0]}};
+  p['6']=negative.trim()?{class_type:'CLIPTextEncode',inputs:{text:negative,clip:['4',0]}}:{class_type:'ConditioningZeroOut',inputs:{conditioning:['5',0]}};
+  p['7']={class_type:'EmptySD3LatentImage',inputs:{width:w,height:h,batch_size:count}};
+  p['9']={class_type:'VAELoader',inputs:{vae_name:'ae.safetensors'}};
+  const ks=(lat,den,sd,base)=>{const a=base&&aes;return{class_type:'KSampler',inputs:{seed:sd,steps:a?20:8,cfg:a?1.5:1,sampler_name:a?'heunpp2':'res_multistep',
+    scheduler:a?'linear_quadratic':'simple',denoise:den,model:['3',0],positive:['5',0],negative:['6',0],latent_image:lat}}};
+  p['8']=ks(['7',0],1.0,seed,true);
+  p['10']={class_type:'VAEDecode',inputs:{samples:['8',0],vae:['9',0]}};
+  let img=['10',0];
+  if(full){
+    p['30']={class_type:'UltralyticsDetectorProvider',inputs:{model_name:'bbox/face_yolov8m.pt'}};
+    p['31']={class_type:'SAMLoader',inputs:{model_name:'sam_vit_b_01ec64.pth',device_mode:'AUTO'}};
+    p['32']={class_type:'FaceDetailer',inputs:{image:img,model:['3',0],clip:['4',0],vae:['9',0],guide_size:512,guide_size_for:true,max_size:1024,seed,steps:8,cfg:1,
+      sampler_name:'res_multistep',scheduler:'simple',positive:['5',0],negative:['6',0],denoise:0.4,feather:5,noise_mask:true,force_inpaint:true,bbox_threshold:0.5,
+      bbox_dilation:10,bbox_crop_factor:3.0,sam_detection_hint:'center-1',sam_dilation:0,sam_threshold:0.93,sam_bbox_expansion:0,sam_mask_hint_threshold:0.7,
+      sam_mask_hint_use_negative:'False',drop_size:10,bbox_detector:['30',0],wildcard:'',cycle:1,sam_model_opt:['31',0]}};
+    img=['32',0];
+    p['40']={class_type:'UpscaleModelLoader',inputs:{model_name:'4x-UltraSharp.pth'}};
+    p['41']={class_type:'ImageUpscaleWithModel',inputs:{upscale_model:['40',0],image:img}};
+    p['42']={class_type:'ImageScaleBy',inputs:{image:['41',0],upscale_method:'lanczos',scale_by:0.375}};
+    p['43']={class_type:'VAEEncode',inputs:{pixels:['42',0],vae:['9',0]}};
+    p['44']=ks(['43',0],0.35,seed+1,false);
+    p['45']={class_type:'VAEDecode',inputs:{samples:['44',0],vae:['9',0]}};
+    img=['45',0];
   }
-  return best;
+  p['11']={class_type:'SaveImage',inputs:{filename_prefix:'panel',images:img}};
+  return p;
 }
-async function run(){
-  const msg=document.getElementById('msg'),go=document.getElementById('go'),rt=document.getElementById('retry'),lk=document.getElementById('link');
-  rt.style.display='none';go.style.display='none';msg.textContent='正在查找当前地址…';
-  let text;
+function prepare(d){
+  let prompt=d.prompt.trim();
+  const loras=d.loras.filter(l=>LORAS[l.id]).slice(0,4).map(l=>({id:l.id,strength:Math.max(0,Math.min(1.5,+l.strength||0.8))}));
+  for(const l of loras){const t=LORAS[l.id][1];if(t&&!prompt.toLowerCase().includes(t.toLowerCase()))prompt=l.id=='anime'?t+', '+prompt:prompt+', '+t}
+  const mode=d.mode=='full'?'full':'fast',count=Math.max(1,Math.min(mode=='fast'?4:2,d.count|0||1));
+  const seed=(d.seed===null||d.seed===''||isNaN(d.seed))?Math.floor(Math.random()*2**40)+1:Math.floor(+d.seed);
+  return {prompt,negative:d.negative||'',loras,size:d.size,count,seed,mode};
+}
+
+// ===== 后端连接：直连 ComfyUI（需 CORS），否则走云电脑代理（仅旧版会话） =====
+const B={mode:null,base:null,comfy:null};   // mode: direct|proxy
+const PH={'X-Pinggy-No-Screen':'1'};
+async function api(path,opt={}){
+  if(!B.mode)throw new Error('绘图服务没有连接');
+  const url=B.mode=='direct'?B.comfy+'/'+path:B.base+'/comfy/'+path;
+  const o={...opt,headers:{...(opt.headers||{}),...(B.mode=='proxy'?PH:{})}};
+  const r=await fetch(url,o);if(!r.ok)throw new Error('HTTP '+r.status);return r;
+}
+const blobCache=new Map();
+function viewUrl(i,prev){return `view?filename=${encodeURIComponent(i.filename)}&subfolder=${encodeURIComponent(i.subfolder||'')}&type=output${prev?'&preview=webp;85':''}`}
+async function setImg(el,i,prev){
+  if(B.mode=='direct'){el.src=B.comfy+'/'+viewUrl(i,prev);return}
+  const k=viewUrl(i,prev);if(blobCache.has(k)){el.src=blobCache.get(k);return}
+  try{const b=await (await api(k)).blob();const u=URL.createObjectURL(b);blobCache.set(k,u);el.src=u}catch(e){el.alt='图片已过期'}
+}
+async function probe(url,timeout=8000){
+  const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);
+  try{const r=await fetch(url+'/system_stats',{signal:c.signal,cache:'no-store'});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}
+}
+async function reachable(url){ // 不需要 CORS 的可达性检测
+  const c=new AbortController();const t=setTimeout(()=>c.abort(),8000);
+  try{await fetch(url+'/system_stats',{mode:'no-cors',signal:c.signal,cache:'no-store'});return true}catch(e){return false}finally{clearTimeout(t)}
+}
+async function proxyStats(base){
+  const c=new AbortController();const t=setTimeout(()=>c.abort(),10000);
+  try{const r=await fetch(base+'/comfy/system_stats',{headers:PH,signal:c.signal,cache:'no-store'});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}
+}
+
+// ===== ntfy 状态 =====
+const N={url:null,url_ts:0,session_started:0,v3:false,stage:'',stage_ts:0,stopped:'',stopped_ts:0,ack_ts:0,busy:'',busy_ts:0,failed:'',failed_ts:0,proxy:null};
+function applyMsg(m){
+  const txt=(m.message||'').trim(),t=m.time||0;
+  let x=txt.match(/^URL (https:\/\/[a-z0-9-]+\.trycloudflare\.com)/);
+  if(x){if(t>=N.url_ts){N.url=x[1];N.url_ts=t}return}
+  if(txt.startsWith('STATE starting')||txt.startsWith('v2 kernel started')){N.session_started=t;N.v3=txt.includes('v3');N.stage='starting';N.stage_ts=t;return}
+  if(txt.startsWith('STATE start-ack')){N.ack_ts=t;return}
+  if(txt.startsWith('STATE start-busy')){N.busy=txt.split(' ')[2]||'';N.busy_ts=t;return}
+  if(txt.startsWith('STATE start-failed')){N.failed=txt.slice(19);N.failed_ts=t;return}
+  if(txt.startsWith('STATE stopped')){N.stopped=txt.split(' ')[1];N.stopped_ts=t;return}
+  if(txt.startsWith('STATE ')){N.stage=txt.split(' ')[1];N.stage_ts=t}
+}
+async function ntfyPoll(topic,since){
+  const r=await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=${since}`,{cache:'no-store'});
+  if(!r.ok)throw new Error('ntfy '+r.status);
+  return (await r.text()).split('\n').filter(l=>l.trim()).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(m=>m&&m.event=='message');
+}
+let statusSince='12h',ntfyOk=null;
+async function refreshNtfy(){
+  try{const ms=await ntfyPoll(STATUS_TOPIC,statusSince);ms.forEach(applyMsg);if(ms.length)statusSince=ms[ms.length-1].id;ntfyOk=true}catch(e){ntfyOk=false}
+}
+async function refreshProxy(){
+  try{const ms=await ntfyPoll(PANEL_TOPIC,'12h');let best=null;
+    for(const m of ms){const u=((m.click||'')+' '+(m.message||'')).match(/https:\/\/[a-z0-9-]+\.free\.pinggy\.net/);if(u&&(!best||m.time>=best.t))best={u:u[0],t:m.time}}
+    if(best)N.proxy=best.u}catch(e){}
+}
+const ntfyPub=(topic,msg)=>fetch('https://ntfy.sh/'+topic,{method:'POST',body:msg});
+
+// ===== 状态机 =====
+let SV={phase:'?'},lastAct=Date.now(),busy=false,startClicked=0;
+async function status(){
+  await refreshNtfy();
+  const now=Date.now()/1000,cand=N.url||V2_URL;let stats=null;
+  if(cand){
+    stats=await probe(cand);
+    if(stats){B.mode='direct';B.comfy=cand;B.base=null}
+    else if(await reachable(cand)){            // 在线但没有 CORS（旧版 v2）→ 走云电脑代理
+      await refreshProxy();
+      if(N.proxy){stats=await proxyStats(N.proxy);if(stats){B.mode='proxy';B.base=N.proxy;B.comfy=cand}}
+      if(!stats){B.mode=null;SV={phase:'noproxy',now};renderStatus();return}
+    }else B.mode=null;
+  }
+  let q={running:0,pending:0};
+  if(stats){try{const j=await (await api('queue')).json();q={running:j.queue_running.length,pending:j.queue_pending.length}}catch(e){}}
+  let phase;
+  const startRef=Math.max(N.ack_ts,startClicked/1000);
+  if(stats)phase=(window.stopSent&&now-window.stopSent<300&&N.stopped_ts<window.stopSent)?'stopping':'online';
+  else if(startRef&&now-startRef<45*60&&N.stopped_ts<startRef&&!(N.failed_ts>startRef))phase='starting';
+  else if(N.session_started>N.stopped_ts&&N.session_started>N.url_ts&&now-N.session_started<45*60)phase='starting';
+  else phase='offline';
+  const since=phase=='starting'?(N.ack_ts||startClicked/1000||N.session_started):null;
+  SV={phase,now,stats,q,since,ntfyOk,can_stop:N.v3,ends_at:N.session_started?N.session_started+11.5*3600:null,
+      stage:N.stage_ts>=(since||0)-5?N.stage:'',failed:N.failed_ts>startRef?N.failed:'',busy:N.busy_ts>=startRef-5?N.busy:''};
+  renderStatus();
+}
+const STAGE_CN={starting:'已分配 GPU，正在准备环境',installing:'安装 ComfyUI 和插件',downloading:'下载模型（最久的一步）',launching:'启动 ComfyUI 和公网隧道'};
+const hhmm=ts=>{const d=new Date(ts*1000);return d.getHours().toString().padStart(2,'0')+':'+d.getMinutes().toString().padStart(2,'0')};
+const mmss=s=>Math.floor(s/60)+' 分 '+String(Math.floor(s%60)).padStart(2,'0')+' 秒';
+function renderStatus(){
+  const r=SV,st=$('#st'),svc=$('#svc');
+  if(r.phase=='online'||r.phase=='stopping'){
+    const d=(r.stats.devices||[])[0]||{};const gb=x=>x?(x/1073741824).toFixed(1):'?';
+    st.innerHTML=`<span><i class="dot on"></i><b>${r.phase=='stopping'?'正在关闭…':'绘图服务在线'}</b></span>
+     <span class="pill">GPU：${(d.name||'').replace(/^cuda:\d+\s*/,'').replace(/ : .*/,'')||'未知'}</span>
+     <span class="pill">显存 ${d.vram_total?gb(d.vram_total-d.vram_free):'?'} / ${gb(d.vram_total)} GB</span>
+     <span class="pill">队列：运行 ${r.q.running} · 等待 ${r.q.pending}</span>
+     ${r.can_stop&&r.phase=='online'?'<button class="stopbtn" id="stopb">立即关闭</button>':''}`;
+    svc.innerHTML=`<div class="expl">${r.can_stop?'💤 闲置 30 分钟（没有生成任务）会自动关闭，节省 GPU 额度。':'⏰ 本次会话是旧版本，不会自动关闭。'}${r.ends_at?` 最晚 ${hhmm(r.ends_at)} 左右结束。`:''}${B.mode=='proxy'?' <span style="opacity:.7">（经云电脑中转）</span>':''}</div>`;
+    const sb=$('#stopb');if(sb)sb.onclick=stopSvc;
+  }else if(r.phase=='starting'){
+    const el=r.since?Math.max(0,r.now-r.since):0;
+    st.innerHTML=`<span><i class="dot" style="background:var(--warn);box-shadow:0 0 10px var(--warn)"></i><b>绘图服务启动中…</b></span>`;
+    const stage=STAGE_CN[r.stage]||(N.ack_ts>=(r.since||0)-5?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待云电脑响应…');
+    svc.innerHTML=`<div class="bar" style="margin-top:4px"><i style="width:${Math.min(95,el/(13*60)*100)}%"></i></div>
+     <div class="expl" style="margin-top:6px">已用 ${mmss(el)} · 当前：${stage}<br>冷启动一般 10-15 分钟，好了会自动切换，不用刷新页面。</div>`;
+  }else if(r.phase=='noproxy'){
+    st.innerHTML=`<span><i class="dot" style="background:var(--warn)"></i><b>绘图服务在线，但暂时连不上</b></span>`;
+    svc.innerHTML=`<div class="expl">本次是旧版会话，需要经云电脑中转，中转暂时不可用，请 1 分钟后刷新。</div>`;
+  }else{
+    const why=r.ntfyOk===false?'⚠ 状态服务器(ntfy)连不上，请开 VPN 后刷新。':
+      (N.stopped=='stopped-idle'?`上次因闲置 30 分钟已于 ${hhmm(N.stopped_ts)} 自动关闭。`:N.stopped=='stopped-manual'?`已于 ${hhmm(N.stopped_ts)} 手动关闭。`:N.stopped=='stopped-timelimit'?'上次已到最长时限自动结束。':'')
+      +(r.failed?` 上次启动失败：${r.failed}`:'');
+    st.innerHTML=`<span><i class="dot off"></i><b>绘图服务已关闭</b></span>`;
+    svc.innerHTML=`<button class="big" id="startb">🚀 启动绘图服务</button>
+     <div class="expl">${why} 点一下会在 Kaggle 上开一台 T4 显卡云电脑，<b>冷启动约 10-15 分钟</b>，好了自动切换。<br>不用时<b>闲置 30 分钟自动关闭</b>，也可以随时点「立即关闭」，节省每周 GPU 额度。</div>`;
+    $('#startb').onclick=startSvc;
+  }
+  const on=r.phase=='online';$('#go').disabled=busy||!on;$('#go').classList.toggle('off',!on);
+  if(!busy)$('#go').textContent=on?'✨ 生成':'✨ 生成（请先启动绘图服务）';
+}
+async function startSvc(){
+  if(Date.now()-startClicked<90e3){toast('已经发送过了，请稍等');return}
+  startClicked=Date.now();try{await ntfyPub(START_TOPIC,'start');toast('已发送启动请求')}catch(e){startClicked=0;toast('发送失败，请开 VPN 后重试')}
+  status();
+}
+async function stopSvc(){
+  if(!confirm('确定现在关闭绘图服务吗？正在生成的任务会中断。下次使用需要重新冷启动（约10-15分钟）。'))return;
+  try{await ntfyPub(CTL_TOPIC,'stop');window.stopSent=Date.now()/1000;toast('已发送关闭指令，约 1 分钟内关闭')}catch(e){toast('关闭请求失败')}
+  status();
+}
+function toast(m){const t=document.createElement('div');t.textContent=m;t.style.cssText='position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#2a2660;color:#fff;padding:10px 16px;border-radius:12px;z-index:60;font-size:14px;max-width:90%';document.body.appendChild(t);setTimeout(()=>t.remove(),4000)}
+['click','keydown','touchstart','input'].forEach(e=>document.addEventListener(e,()=>lastAct=Date.now(),{passive:true}));
+let lastPing=0;
+setInterval(()=>{if(SV.phase=='online'&&N.v3&&!document.hidden&&Date.now()-lastAct<5*60e3&&Date.now()-lastPing>4.5*60e3){lastPing=Date.now();ntfyPub(CTL_TOPIC,'ping').catch(()=>{})}},30e3);
+
+// ===== 页面控件 =====
+const STY=[{id:'nnegrat',n:'厚涂 2.5D',d:'半写实 · 亚洲美人'},{id:'gothic',n:'哥特线稿',d:'暗黑线条风 · 自动加触发词'},{id:'anime',n:'动漫插画',d:'日系 · 自动加触发词'},
+ {id:'midj',n:'MJ 质感',d:'Midjourney 风格质感'},{id:'awp',n:'人像写真',d:'真实人像摄影'},{id:'nsfw',n:'无审查写实',d:'NSFW MASTER · 成人向'},{id:'aes',n:'唯美大片',d:'画面最精致 · 很慢(约6分钟)'}];
+const SIZES=[['square','方 1024×1024'],['portrait','竖 832×1216'],['landscape','横 1216×832']];
+const MODES=[['fast','快速 · 约30秒'],['full','精修+高清 · 约3-4分钟']];
+let S={styles:{},size:'square',count:1,mode:'fast',seedmode:'r'};
+STY.forEach(s=>{const el=document.createElement('div');el.className='sty';
+  el.innerHTML=`<b>${s.n}</b><small>${s.d}</small><div class="sl"><span class="v">0.8</span><input type="range" min="0.1" max="1.2" step="0.05" value="0.8"></div>`;
+  const r=el.querySelector('input'),v=el.querySelector('.v');
+  r.oninput=()=>{v.textContent=(+r.value).toFixed(2);if(S.styles[s.id]!=null)S.styles[s.id]=+r.value};r.onclick=e=>e.stopPropagation();
+  el.onclick=()=>{if(S.styles[s.id]!=null){delete S.styles[s.id];el.classList.remove('sel')}else{S.styles[s.id]=+r.value;el.classList.add('sel')}};
+  $('#styles').appendChild(el)});
+function seg(id,items,key,cb){const box=$(id);items.forEach(([v,t])=>{const b=document.createElement('button');b.textContent=t;b.dataset.v=v;if(S[key]==v)b.className='on';
+  b.onclick=()=>{S[key]=v;[...box.children].forEach(c=>c.classList.toggle('on',c==b));cb&&cb()};box.appendChild(b)})}
+seg('#size',SIZES,'size');seg('#count',[1,2,3,4].map(x=>[x,x+' 张']),'count',hint);seg('#mode',MODES,'mode',hint);
+function hint(){let t=S.mode=='full'?'先出图 → 人脸修复 → 4x 放大 → 二次精绘；出图尺寸约 1.5 倍。精修模式最多 2 张。':'直接出图，速度最快。';
+  if(S.styles.aes!=null)t+=' ⚠ 已选「唯美大片」：采样更慢。';$('#modehint').textContent=t;
+  if(S.mode=='full'&&S.count>2){S.count=2;[...$('#count').children].forEach(c=>c.classList.toggle('on',c.dataset.v==2))}}
+$('#styles').addEventListener('click',hint);hint();
+$('#seedmode').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.seedmode=b.dataset.v;[...$('#seedmode').children].forEach(c=>c.classList.toggle('on',c==b));$('#seed').style.display=S.seedmode=='f'?'':'none'};
+
+// ===== 作品 / 画廊 / 大图 =====
+const KEY='pages_hist_v1';
+const hist=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return[]}};
+let LB=[],li=0;
+function render(box,items,empty){box.innerHTML='';
+  if(!items.length){box.innerHTML=`<div class="empty">${empty}</div>`;return}
+  const g=document.createElement('div');g.className='imgs';
+  items.forEach((it,k)=>{const d=document.createElement('div');d.className='im';const im=document.createElement('img');im.loading='lazy';
+    im.onerror=()=>{d.innerHTML='<div class="empty" style="padding:40% 0 0;font-size:12px">图片已过期<br>(上次会话)</div>'};
+    if(B.mode)setImg(im,it,true);else im.alt='服务未连接';d.appendChild(im);d.onclick=()=>openLB(items,k);g.appendChild(d)});
+  box.appendChild(g)}
+function renderMine(){const h=hist();const b=$('#mine');render(b,h,'还没有作品，写点什么然后点「生成」吧');
+  if(h.length){const c=document.createElement('button');c.className='clr';c.textContent='清空本机记录';c.onclick=()=>{if(confirm('只清除本页记录，不删除服务器上的图片。')){localStorage.removeItem(KEY);renderMine()}};b.prepend(c)}}
+async function renderGal(){const b=$('#gal');b.innerHTML='<div class="empty">加载中…</div>';
+  try{const h=await (await api('history?max_items=60')).json();const items=[];
+    for(const v of Object.values(h)){if(!v.status||v.status.status_str!='success')continue;let ts=0;
+      for(const m of v.status.messages||[])if(m[0]=='execution_success')ts=m[1].timestamp||0;
+      for(const o of Object.values(v.outputs||{}))for(const i of o.images||[])if(i.type=='output')items.push({...i,ts})}
+    items.sort((a,b)=>b.ts-a.ts);render(b,items.slice(0,60),'服务器上还没有图片')}catch(e){b.innerHTML='<div class="empty">画廊加载失败（绘图服务没在运行？）</div>'}}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x==b));
+  $('#mine').style.display=b.dataset.t=='mine'?'':'none';$('#gal').style.display=b.dataset.t=='gal'?'':'none';if(b.dataset.t=='gal')renderGal()});
+function openLB(items,k){LB=items;li=k;showLB();$('#lb').classList.add('on')}
+function showLB(){const it=LB[li];setImg($('#lbimg'),it,false);
+  $('#lbmeta').textContent=it.prompt?`${it.prompt}${it.seed?'  ·  种子 '+it.seed:''}`:it.filename;$('#lbcp').style.display=it.prompt?'':'none'}
+$('#lbdl').onclick=async e=>{e.preventDefault();const it=LB[li];
+  try{const b=await (await api(viewUrl(it,false))).blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=it.filename;a.click()}
+  catch(err){if(B.mode=='direct')window.open(B.comfy+'/'+viewUrl(it,false),'_blank');else toast('下载失败')}};
+$('#prev').onclick=e=>{e.stopPropagation();li=(li-1+LB.length)%LB.length;showLB()};
+$('#next').onclick=e=>{e.stopPropagation();li=(li+1)%LB.length;showLB()};
+$('#lbclose').onclick=()=>$('#lb').classList.remove('on');
+$('#lb').onclick=e=>{if(e.target.id=='lb'||e.target.id=='lbimg')$('#lb').classList.remove('on')};
+$('#lbcp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(LB[li].prompt||'');$('#lbcp').textContent='已复制 ✓';setTimeout(()=>$('#lbcp').textContent='复制提示词',1200)};
+document.addEventListener('keydown',e=>{if(!$('#lb').classList.contains('on'))return;if(e.key=='Escape')$('#lb').classList.remove('on');if(e.key=='ArrowLeft')$('#prev').click();if(e.key=='ArrowRight')$('#next').click()});
+
+// ===== 生成 =====
+$('#go').onclick=async()=>{
+  if(busy)return;$('#err').textContent='';
+  const raw=$('#prompt').value.trim();if(!raw){$('#err').textContent='请先输入提示词';return}
+  const d=prepare({prompt:raw,negative:$('#neg').value,mode:S.mode,size:S.size,count:+S.count,loras:Object.entries(S.styles).map(([id,strength])=>({id,strength})),
+    seed:S.seedmode=='f'&&$('#seed').value!==''?+$('#seed').value:null});
+  busy=true;$('#go').disabled=true;$('#go').textContent='生成中…';
+  const est=(d.mode=='full'?210:32)*(S.styles.aes!=null?(d.mode=='full'?1.6:11):1)*(d.mode=='full'?d.count:1+0.6*(d.count-1));
+  $('#prog').classList.add('on');$('#bar').style.width='2%';$('#progtxt').textContent='提交任务…';
+  const t0=Date.now();let timer;
   try{
-    const r=await fetch(`https://ntfy.sh/${TOPIC}/json?poll=1&since=24h&_=${Date.now()}`,{cache:'no-store'});
-    if(!r.ok)throw new Error(r.status);
-    text=await r.text();
-  }catch(e){
-    msg.textContent='无法获取地址（ntfy 连接失败）。请开 VPN 后重试。';rt.style.display='block';return;
-  }
-  const b=pick(text);
-  if(!b){msg.textContent='暂时没有找到面板地址，请稍后再试。';rt.style.display='block';return}
-  go.href=b.url;go.style.display='block';lk.textContent=b.url;
-  msg.textContent='正在跳转…';
-  if(!location.search.includes('stay'))setTimeout(()=>location.replace(b.url),800);
-}
-window.addEventListener('pageshow',run);
+    const r=await api('prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:buildGraph(d)})});
+    const j=await r.json();if(j.node_errors&&Object.keys(j.node_errors).length)throw new Error('提交失败 '+JSON.stringify(j.node_errors).slice(0,200));
+    const pid=j.prompt_id;let state='pending',ahead=0;
+    timer=setInterval(()=>{const el=(Date.now()-t0)/1000;$('#bar').style.width=(state=='pending'?3:Math.min(95,5+90*(1-Math.exp(-el/est*1.6))))+'%';
+      $('#progtxt').textContent=(state=='pending'?`排队中，前面还有 ${ahead} 个任务… `:'正在绘制… ')+`已用 ${Math.round(el)} 秒（预计约 ${Math.round(est)} 秒）`},500);
+    while(true){
+      await new Promise(r=>setTimeout(r,2000));
+      const h=await (await api('history/'+pid)).json();
+      if(h[pid]){const v=h[pid];
+        if(v.status&&v.status.status_str=='success'){
+          const imgs=[];for(const o of Object.values(v.outputs||{}))for(const i of o.images||[])if(i.type=='output')imgs.push(i);
+          localStorage.setItem(KEY,JSON.stringify(imgs.map(i=>({...i,prompt:d.prompt,seed:d.seed,ts:Date.now()})).concat(hist()).slice(0,120)));
+          $('#bar').style.width='100%';$('#progtxt').textContent=`完成，用时 ${Math.round((Date.now()-t0)/1000)} 秒 · 种子 ${d.seed}`;
+          document.querySelector('.tabs button[data-t=mine]').click();renderMine();$('#mine').scrollIntoView({behavior:'smooth',block:'start'});break}
+        let err='生成失败';for(const m of (v.status&&v.status.messages)||[])if(m[0]=='execution_error')err=(m[1].exception_message||err).slice(0,300);
+        throw new Error(err)}
+      const q=await (await api('queue')).json();
+      if(q.queue_running.some(x=>x[1]==pid))state='running';else{const i=q.queue_pending.findIndex(x=>x[1]==pid);if(i>=0){state='pending';ahead=i+q.queue_running.length}}
+    }
+  }catch(e){$('#err').textContent='⚠ '+e.message;$('#prog').classList.remove('on')}
+  finally{clearInterval(timer);busy=false;status()}
+};
+(async()=>{await status();renderMine();setInterval(status,15000)})();
 </script>
 </body>
 </html>
