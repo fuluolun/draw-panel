@@ -65,6 +65,20 @@ input[type=range]{accent-color:var(--ac)}
 .go.off{background:#2a2f47}
 .clr{background:none;border:0;color:var(--mut);font-size:12px;cursor:pointer;float:right}
 </style>
+<style>
+.mgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.mi{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:9px 12px;min-width:0}
+.mi.wide{grid-column:1/-1}
+.mi small{display:block;color:var(--mut);font-size:12px}
+.mi b{font-size:15px;word-break:break-all}
+.mi .bar{margin-top:6px}
+.mi .sub{color:var(--mut);font-size:12px;margin-top:4px;line-height:1.5}
+.mi a.open{float:right;background:var(--ac);color:#fff;text-decoration:none;border-radius:9px;padding:4px 12px;font-size:13px;margin-left:8px}
+.mi a.open.dis{background:#2a2f47;color:var(--mut);pointer-events:none}
+.owf{margin-top:8px;width:100%;background:none;border:1px dashed var(--line);color:var(--ac2);border-radius:9px;padding:4px 0;font:inherit;font-size:12px;cursor:pointer}
+.owf:hover{border-color:var(--ac2)}
+@media(max-width:520px){.mgrid{grid-template-columns:1fr}}
+</style>
 <style>.gwarn{margin-top:10px;background:#3a2a12;border:1px solid #ffb84d66;color:#ffd28a;border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.6}.gtoggle{display:block;margin-top:10px;font-size:14px;cursor:pointer}.gtoggle input{accent-color:#7c6cff;transform:scale(1.15);margin-right:6px}</style>
 </head>
 <body>
@@ -73,6 +87,14 @@ input[type=range]{accent-color:var(--ac)}
 
 <div class="card"><div class="status" id="st"><span><i class="dot"></i>检测中…</span></div>
   <div id="svc"></div></div>
+
+<div class="card" id="mon"><h2>运行监控</h2><div class="mgrid">
+  <div class="mi"><small>显卡</small><b id="m_gpu">—</b><div class="sub" id="m_gpu2"></div></div>
+  <div class="mi"><small>已运行</small><b id="m_up">—</b><div class="sub" id="m_up2"></div></div>
+  <div class="mi wide"><small>当前阶段</small><b id="m_stage">—</b><div class="bar"><i id="m_bar"></i></div><div class="sub" id="m_last"></div></div>
+  <div class="mi wide"><small>当前地址</small><a class="open dis" id="m_open" target="_blank" rel="noopener">打开 ComfyUI</a><b id="m_url" style="font-size:13px">—</b><div class="sub" id="m_url2"></div></div>
+  <div class="mi wide"><small>Kaggle 本周 GPU 配额</small><b id="m_q">—</b><div class="bar"><i id="m_qbar"></i></div><div class="sub" id="m_q2"></div></div>
+</div></div>
 
 <div class="card">
   <h2>描述你想要的画面</h2>
@@ -124,6 +146,7 @@ input[type=range]{accent-color:var(--ac)}
 const STATUS_TOPIC=new URLSearchParams(location.search).get('st')||'comfy-d8b7df2a2f374e5287a6b72a0d665eae';   // Kaggle 内核发状态/网址
 const CTL_TOPIC=new URLSearchParams(location.search).get('ctl')||'comfyctl-aacd068cfe75bcf13afb5ec6';          // 发给内核: stop / ping
 const START_TOPIC=new URLSearchParams(location.search).get('start')||'comfystart-eb2626c6dd4877285ead';                                  // 发给云电脑(box): start
+const QUOTA_TOPIC=new URLSearchParams(location.search).get('quota')||'comfyquota-90e73eb53117da4e2f73';   // 云电脑每 5 分钟把真实的 `kaggle quota` 发到这里（只有小时数）
 const PANEL_TOPIC='panel-a480a0a1b6fe';                         // box 代理网址(仅旧版 v2 会话用)
 const V2_URL='https://prepared-ratio-supplies-plugin.trycloudflare.com';
 const OVERRIDE=new URLSearchParams(location.search).get('comfy'); // 调试用：?comfy=<ComfyUI 地址>
@@ -133,7 +156,9 @@ const $=s=>document.querySelector(s);
 // ===== 工作流构建（与 server.py / build_full.py 一致） =====
 const LORAS={nnegrat:['nnegrat_2.5d_beautyasian_v1.safetensors',''],gothic:['ZiTMythG0thicL1nes.safetensors','G0thicL1nes'],
  anime:['z-image-anime-v1.safetensors','anime illustrious'],midj:['midj-z-1.safetensors',''],awp:['AWPortrait-Z.safetensors',''],
- nsfw:['NSFW_master_ZIT_000017532.safetensors',''],aes:['Z-Image-Aesthetic_v1.safetensors','']};
+ nsfw:['NSFW_master_ZIT_000017532.safetensors',''],aes:['Z-Image-Aesthetic_v1.safetensors',''],
+ acg:['Z-image亚洲二次元细腻情感美学精致风格_沉浸LoraV1.0.safetensors','动漫风格'],pm:['Pornmaster_v1_000044700.safetensors','pronmstr']};
+const TRIG_PRE={anime:', ',acg:'，',pm:'. '};   // 触发词放在提示词最前面的风格（其余追加在末尾）
 const SIZEPX={square:[1024,1024],portrait:[832,1216],landscape:[1216,832]};
 function buildGraph({prompt,negative,loras,size,count,seed,mode}){
   const [w,h]=SIZEPX[size]||[1024,1024],full=mode=='full',aes=loras.some(l=>l.id=='aes'),p={};
@@ -173,7 +198,7 @@ function buildGraph({prompt,negative,loras,size,count,seed,mode}){
 function prepare(d){
   let prompt=d.prompt.trim();
   const loras=d.loras.filter(l=>LORAS[l.id]).slice(0,4).map(l=>({id:l.id,strength:Math.max(0,Math.min(1.5,+l.strength||0.8))}));
-  for(const l of loras){const t=LORAS[l.id][1];if(t&&!prompt.toLowerCase().includes(t.toLowerCase()))prompt=l.id=='anime'?t+', '+prompt:prompt+', '+t}
+  for(const l of loras){const t=LORAS[l.id][1];if(t&&!prompt.toLowerCase().includes(t.toLowerCase()))prompt=TRIG_PRE[l.id]!=null?t+TRIG_PRE[l.id]+prompt:prompt+', '+t}
   const mode=d.mode=='full'?'full':'fast',count=Math.max(1,Math.min(mode=='fast'?4:2,d.count|0||1));
   const seed=(d.seed===null||d.seed===''||isNaN(d.seed))?Math.floor(Math.random()*2**40)+1:Math.floor(+d.seed);
   return {prompt,negative:d.negative||'',loras,size:d.size,count,seed,mode};
@@ -235,17 +260,20 @@ async function proxyStats(base){
 }
 
 // ===== ntfy 状态 =====
-const N={url:null,url_ts:0,session_started:0,v3:false,stage:'',stage_ts:0,stopped:'',stopped_ts:0,ack_ts:0,busy:'',busy_ts:0,failed:'',failed_ts:0,proxy:null};
+const N={gpu:null,t0:0,last:'',last_ts:0,url:null,url_ts:0,session_started:0,v3:false,stage:'',stage_ts:0,stopped:'',stopped_ts:0,ack_ts:0,busy:'',busy_ts:0,failed:'',failed_ts:0,proxy:null};
 function applyMsg(m){
   const txt=(m.message||'').trim(),t=m.time||0;
   let x=txt.match(/^URL (https:\/\/[a-z0-9-]+\.trycloudflare\.com)/);
   if(x){if(t>=N.url_ts){N.url=x[1];N.url_ts=t}return}
-  if(txt.startsWith('STATE starting')||txt.startsWith('v2 kernel started')){N.session_started=t;N.v3=txt.includes('v3');N.stage='starting';N.stage_ts=t;return}
+  if(txt.startsWith('STATE starting')||txt.startsWith('v2 kernel started')){N.session_started=t;N.v3=txt.includes('v3');N.stage='starting';N.stage_ts=t;N.last='';N.last_ts=0;N.gpu=null;N.t0=0;return}
+  x=txt.match(/^INFO gpu=(\S+) count=(\d+) t0=(\d+)/);
+  if(x){if(t>=N.session_started-5){N.gpu={name:x[1].replace(/_/g,' '),count:+x[2]};N.t0=+x[3]}return}
   if(txt.startsWith('STATE start-ack')){N.ack_ts=t;return}
   if(txt.startsWith('STATE start-busy')){N.busy=txt.split(' ')[2]||'';N.busy_ts=t;return}
   if(txt.startsWith('STATE start-failed')){N.failed=txt.slice(19);N.failed_ts=t;return}
   if(txt.startsWith('STATE stopped')){N.stopped=txt.split(' ')[1];N.stopped_ts=t;return}
-  if(txt.startsWith('STATE ')){N.stage=txt.split(' ')[1];N.stage_ts=t}
+  if(txt.startsWith('STATE ')){N.stage=txt.split(' ')[1];N.stage_ts=t;return}
+  if(t>=N.session_started-5&&!/^(tunnel exited|comfyui exited)/.test(txt)){N.last=txt.slice(0,140);N.last_ts=t}
 }
 async function ntfyPoll(topic,since){
   const r=await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=${since}`,{cache:'no-store'});
@@ -357,9 +385,103 @@ function renderStatus(){
      <div class="expl">${why} 点一下会在 Kaggle 上开一台 T4 显卡云电脑，<b>冷启动约 10-15 分钟</b>，好了自动切换。<br>不用时<b>闲置 30 分钟自动关闭</b>，也可以随时点「立即关闭」，节省每周 GPU 额度。</div>`;
     $('#startb').onclick=startSvc;
   }
+  renderMon();
   const on=r.phase=='online';$('#go').disabled=busy||!on;$('#go').classList.toggle('off',!on);
   if(!busy)$('#go').textContent=on?'✨ 生成':r.phase=='starting'?'⏳ 启动中，约 '+Math.max(1,Math.ceil(15-(r.since?r.now-r.since:0)/60))+' 分钟后可生成':'✨ 生成（请先启动绘图服务）';
 }
+// ===== 运行监控卡 =====
+const Q={ts:0};
+async function refreshQuota(){
+  try{const ms=await ntfyPoll(QUOTA_TOPIC,'12h');let best=null;
+    for(const m of ms){const x=(m.message||'').match(/^QUOTA (\{.*\})/);if(!x)continue;try{const j=JSON.parse(x[1]);if(!best||m.time>=best.t)best={t:m.time,j}}catch(e){}}
+    if(best){Object.assign(Q,best.j);Q.ts=best.j.ts||best.t}
+  }catch(e){}
+  renderMon();
+}
+const pad2=n=>String(n).padStart(2,'0'),fmtHM=ts=>{const d=new Date(ts*1000);return pad2(d.getHours())+':'+pad2(d.getMinutes())};
+const fmtMD=ts=>{const d=new Date(ts*1000);return (d.getMonth()+1)+'月'+d.getDate()+'日 '+pad2(d.getHours())+':'+pad2(d.getMinutes())};
+const hms=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+' 小时 ':'')+m+' 分 '+pad2(s%60)+' 秒'};
+const STAGES=['starting','installing','downloading','launching'];
+function sessionStart(){return N.t0||N.session_started||0}
+function renderMon(){
+  const r=SV,now=Date.now()/1000;if(!r||r.phase=='?'||!$('#m_gpu'))return;
+  const live=r.phase=='online'||r.phase=='stopping',starting=r.phase=='starting';
+  const ss=sessionStart(),active=(live||starting||r.phase=='legacy')&&!!ss;
+  const devs=(r.stats&&r.stats.devices)||[];
+  if(live&&devs.length){const nm=(devs[0].name||'').replace(/^cuda:\d+\s*/,'').replace(/ : .*/,'').replace(/^NVIDIA\s*/,'');
+    const vram=devs.reduce((a,d)=>a+(d.vram_total||0),0)/1073741824;
+    $('#m_gpu').textContent=`${nm.replace(/^Tesla\s*/,'')} × ${devs.length}`;$('#m_gpu2').textContent=`${nm} · 共 ${vram.toFixed(0)} GB 显存（实测）`}
+  else if(N.gpu&&active){$('#m_gpu').textContent=`${N.gpu.name.replace(/^Tesla\s*/,'')} × ${N.gpu.count}`;$('#m_gpu2').textContent='由内核启动时上报'}
+  else if(starting){$('#m_gpu').textContent='T4 × 2';$('#m_gpu2').textContent='预期（按 Kaggle 的 T4 机型，GPU 就绪后以实测为准）'}
+  else if(r.phase=='legacy'){$('#m_gpu').textContent='T4';$('#m_gpu2').textContent='旧版会话，数量未知'}
+  else{$('#m_gpu').textContent='—';$('#m_gpu2').textContent='服务未运行'}
+  tickMon();
+  let stage='—',pct=0;
+  if(live){stage='在线 · ComfyUI 已就绪';pct=100}
+  else if(starting){const i=STAGES.indexOf(r.stage);stage=(STAGE_CN[r.stage]||(N.ack_ts?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待响应'));pct=i>=0?(i+1)/(STAGES.length+1)*100:5}
+  else if(r.phase=='legacy'){stage='旧版会话运行中';pct=100}
+  else{stage=N.stopped=='stopped-idle'?'已因闲置自动关闭':N.stopped=='stopped-manual'?'已手动关闭':N.stopped?'已结束':'未运行';pct=0}
+  $('#m_stage').textContent=stage;$('#m_bar').style.width=pct+'%';
+  $('#m_last').textContent=(active&&N.last)?`最新状态：${N.last}（${fmtHM(N.last_ts)}）`:'';
+  const url=live?(B.comfy||N.url):null,op=$('#m_open');
+  if(url){$('#m_url').textContent=url.replace('https://','');op.href=url;op.classList.remove('dis');$('#m_url2').textContent='原版 ComfyUI 界面（节点式工作流）；本页「生成」用的就是这个地址'}
+  else{$('#m_url').textContent=starting?'启动完成后显示':'—';op.removeAttribute('href');op.classList.add('dis');
+    $('#m_url2').textContent=N.url&&r.phase=='offline'?'上次的地址已失效（每次启动都会换新地址）':''}
+  const q=$('#m_q'),qb=$('#m_qbar'),q2=$('#m_q2');
+  if(Q.ts&&now-Q.ts<8*3600){
+    q.textContent=`剩余 ${(+Q.left).toFixed(1)} 小时 / 共 ${(+Q.total).toFixed(0)} 小时`;qb.style.width=Math.max(0,Math.min(100,Q.used/Q.total*100))+'%';
+    const rf=Q.refresh?Date.parse(Q.refresh)/1000:0;
+    q2.textContent=`本周已用 ${(+Q.used).toFixed(1)} 小时 · 数据时间 ${fmtHM(Q.ts)}（Kaggle 官方接口，每 5 分钟同步）${rf?` · ${fmtMD(rf)} 重置`:''}`;
+  }else{q.textContent='暂时读不到';qb.style.width='0';q2.textContent=Q.ts?`上次数据是 ${fmtMD(Q.ts)}，已过期（云电脑上的同步程序可能没在运行）`:'云电脑的配额同步程序还没发出数据'}
+}
+function tickMon(){
+  const r=SV,now=Date.now()/1000,ss=sessionStart();if(!$('#m_up'))return;
+  const live=r.phase=='online'||r.phase=='stopping',starting=r.phase=='starting';
+  if((live||r.phase=='legacy')&&ss){$('#m_up').textContent=hms(now-ss);$('#m_up2').textContent=`${fmtHM(ss)} 开始计时（GPU 分配后）${r.ends_at?` · 最晚 ${fmtHM(r.ends_at)} 结束`:''}`}
+  else if(starting){const t=r.since||0;$('#m_up').textContent=t?hms(now-t):'—';$('#m_up2').textContent='启动已耗时'}
+  else if(N.stopped_ts&&N.session_started&&N.stopped_ts>N.session_started){$('#m_up').textContent='已关闭';$('#m_up2').textContent=`上次运行 ${hms(N.stopped_ts-N.session_started)}（${fmtHM(N.session_started)}–${fmtHM(N.stopped_ts)}）`}
+  else{$('#m_up').textContent='—';$('#m_up2').textContent=''}
+}
+setInterval(tickMon,1000);
+setInterval(refreshQuota,5*60e3);
+
+// ===== 在 ComfyUI 打开（每个风格一个工作流） =====
+let WFS=null;
+async function loadWFS(){if(WFS)return WFS;WFS=await (await fetch('wf.json',{cache:'no-cache'})).json();return WFS}
+function styleWorkflow(id,strength){
+  const w=JSON.parse(JSON.stringify(WFS[id])),has=!!$('#prompt').value.trim();
+  const d=prepare({prompt:$('#prompt').value||'',loras:[{id,strength}],size:S.size,count:1,mode:'fast',seed:null});
+  const [pw,ph]=SIZEPX[S.size]||[1024,1024];
+  for(const n of w.nodes){
+    if(n.type=='CLIPTextEncode'&&has)n.widgets_values[0]=d.prompt;
+    else if(n.type=='LoraLoaderModelOnly')n.widgets_values[1]=Math.round(strength*100)/100;
+    else if(n.type=='EmptySD3LatentImage'){n.widgets_values[0]=pw;n.widgets_values[1]=ph}
+    else if(n.type=='KSampler')n.widgets_values[0]=d.seed;
+  }
+  return w;
+}
+function downloadJson(name,obj){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+async function openInComfy(id,strength){
+  let win=null;
+  try{
+    await loadWFS();if(!WFS[id]){toast('这个风格还没有工作流');return}
+    const wf=styleWorkflow(id,strength);
+    if(SV.phase=='online'&&B.comfy&&B.mode=='direct'){
+      win=window.open('','_blank');          // 必须在点击里同步打开，避免被浏览器拦截
+      const r=await fetch(`${B.comfy}/userdata/${encodeURIComponent('workflows/panel_'+id+'/'+wf.extra.panel_file)}?overwrite=true`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(wf)});
+      if(!r.ok)throw new Error('upload '+r.status);
+      const url=`${B.comfy}/?workflows=panel_${id}`;
+      if(win){win.location.href=url}else{location.href=url}
+      toast('已在 ComfyUI 打开「'+nameOf(id)+'」工作流');return;
+    }
+    downloadJson(`panel_${id}.json`,wf);
+    toast(SV.phase=='online'?'已下载工作流文件，把它拖进 ComfyUI 页面即可':'服务未在线：已下载工作流文件，启动后把它拖进 ComfyUI 页面即可');
+  }catch(e){
+    console.warn('openInComfy',e);if(win)try{win.close()}catch(x){}
+    try{await loadWFS();downloadJson(`panel_${id}.json`,styleWorkflow(id,strength));toast('直接打开失败，已下载工作流文件：打开 ComfyUI 后把它拖进页面即可')}catch(x){toast('打开失败：'+(e.message||e))}
+  }
+}
+
 async function startSvc(){
   if(Date.now()-startClicked<90e3){toast('已经发送过了，请稍等');return}
   startClicked=Date.now();try{await ntfyPub(START_TOPIC,'start');toast('已发送启动请求')}catch(e){startClicked=0;toast('发送失败，请开 VPN 后重试')}
@@ -387,8 +509,10 @@ function guardWarnings(){
   const ids=Object.keys(S.styles),w=[];if(!ids.length)return w;
   const total=ids.reduce((a,i)=>a+S.styles[i],0);
   if(total>TOTAL_MAX+1e-6)w.push(`总强度 ${total.toFixed(2)} 超过 ${TOTAL_MAX}，多个风格叠加过强容易画面糊掉、过饱和、五官变形。${autobal?'已开启「自动平衡强度」，生成时会自动按比例缩小到 1.2。':'建议降低强度，或开启「自动平衡强度」。'}`);
-  const real=ids.filter(i=>['nnegrat','awp','nsfw'].includes(i));
-  if(real.length&&ids.includes('anime'))w.push(`「${real.map(nameOf).join('」「')}」（半写实/写实）和「动漫插画」（二次元）方向相反，叠加容易画风混乱。建议只保留其中一类。`);
+  const real=ids.filter(i=>['nnegrat','awp','nsfw','pm'].includes(i)),ani=ids.filter(i=>['anime','acg'].includes(i));
+  if(real.length&&ani.length)w.push(`「${real.map(nameOf).join('」「')}」（半写实/写实）和「${ani.map(nameOf).join('」「')}」（二次元）方向相反，叠加容易画风混乱。建议只保留其中一类。`);
+  if(ids.includes('pm')&&ids.includes('nsfw'))w.push(`「Pornmaster」和「无审查写实」都是成人写实向风格，同时用很容易过火（皮肤塑料感、五官变形）。建议只选一个。`);
+  if(ids.includes('pm')&&ids.length>2)w.push(`「Pornmaster」是整体底风格型 LoRA，建议单独使用，或最多再搭配 1 个轻量风格（强度 ≤0.5）。`);
   if(ids.includes('aes')&&ids.length>1)w.push(`「唯美大片」本身改动画风很强，再叠加其他风格容易过火。建议「唯美大片」单独使用，强度 0.6-0.8。`);
   return w;
 }
@@ -407,12 +531,14 @@ function applyGuard(loras){const b=balanceLoras(loras);if(b){toast('已自动平
 
 // ===== 页面控件 =====
 const STY=[{id:'nnegrat',n:'厚涂 2.5D',d:'半写实 · 亚洲美人'},{id:'gothic',n:'哥特线稿',d:'暗黑线条风 · 自动加触发词'},{id:'anime',n:'动漫插画',d:'日系 · 自动加触发词'},
- {id:'midj',n:'MJ 质感',d:'Midjourney 风格质感'},{id:'awp',n:'人像写真',d:'真实人像摄影'},{id:'nsfw',n:'无审查写实',d:'NSFW MASTER · 成人向'},{id:'aes',n:'唯美大片',d:'画面最精致 · 很慢(约6分钟)'}];
+ {id:'midj',n:'MJ 质感',d:'Midjourney 风格质感'},{id:'awp',n:'人像写真',d:'真实人像摄影'},{id:'nsfw',n:'无审查写实',d:'NSFW MASTER · 成人向'},{id:'aes',n:'唯美大片',d:'画面最精致 · 很慢(约6分钟)'},
+ {id:'acg',n:'亚洲二次元·细腻情感',d:'日系动漫 · 触发词「动漫风格」· 推荐 0.8'},{id:'pm',n:'Pornmaster',d:'写实成人向底风格 · 触发词 pronmstr · 推荐 0.8'}];
 const SIZES=[['square','方 1024×1024'],['portrait','竖 832×1216'],['landscape','横 1216×832']];
 const MODES=[['fast','快速 · 约30秒'],['full','精修+高清 · 约3-4分钟']];
 let S={styles:{},size:'square',count:1,mode:'fast',seedmode:'r'};
 STY.forEach(s=>{const el=document.createElement('div');el.className='sty';
-  el.innerHTML=`<b>${s.n}</b><small>${s.d}</small><div class="sl"><span class="v">0.8</span><input type="range" min="0.1" max="1" step="0.05" value="0.8"></div>`;
+  el.innerHTML=`<b>${s.n}</b><small>${s.d}</small><div class="sl"><span class="v">0.8</span><input type="range" min="0.1" max="1" step="0.05" value="0.8"></div><button class="owf" type="button" title="在 ComfyUI 里打开这个风格的工作流（会带上你当前的提示词和强度）">在 ComfyUI 打开 ↗</button>`;
+  el.querySelector('.owf').onclick=e=>{e.stopPropagation();openInComfy(s.id,+r.value)};
   const r=el.querySelector('input'),v=el.querySelector('.v');
   r.oninput=()=>{v.textContent=(+r.value).toFixed(2);if(S.styles[s.id]!=null)S.styles[s.id]=+r.value};r.onclick=e=>e.stopPropagation();
   el.onclick=()=>{if(S.styles[s.id]!=null){delete S.styles[s.id];el.classList.remove('sel')}else{if(Object.keys(S.styles).length>=MAX_STYLES){toast('最多同时选择 3 个风格');return}S.styles[s.id]=+r.value;el.classList.add('sel')}};
@@ -518,7 +644,7 @@ async function genBlind(d,t0,est){
     document.querySelector('.tabs button[data-t=mine]').click();renderMine();$('#mine').scrollIntoView({behavior:'smooth',block:'start'});
   }finally{clearInterval(timer)}
 }
-(async()=>{await status();renderMine();
+(async()=>{await status();refreshQuota();renderMine();
   const loop=async()=>{await status();setTimeout(loop,SV.phase=='starting'?6000:15000)};setTimeout(loop,SV.phase=='starting'?6000:15000)})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)status()});
 window.addEventListener('pageshow',()=>status());
