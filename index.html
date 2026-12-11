@@ -125,6 +125,8 @@ const CTL_TOPIC='comfyctl-aacd068cfe75bcf13afb5ec6';          // 发给内核: s
 const START_TOPIC='comfystart-eb2626c6dd4877285ead';                                  // 发给云电脑(box): start
 const PANEL_TOPIC='panel-a480a0a1b6fe';                         // box 代理网址(仅旧版 v2 会话用)
 const V2_URL='https://prepared-ratio-supplies-plugin.trycloudflare.com';
+const OVERRIDE=new URLSearchParams(location.search).get('comfy'); // 调试用：?comfy=<ComfyUI 地址>
+const V2_END=1796990159; // 旧版会话最晚结束时间（2026-12-11 19:56 北京时间）
 const $=s=>document.querySelector(s);
 
 // ===== 工作流构建（与 server.py / build_full.py 一致） =====
@@ -239,13 +241,16 @@ const ntfyPub=(topic,msg)=>fetch('https://ntfy.sh/'+topic,{method:'POST',body:ms
 let SV={phase:'?'},lastAct=Date.now(),busy=false,startClicked=0;
 async function status(){
   await refreshNtfy();
-  const now=Date.now()/1000,cand=N.url||V2_URL;let stats=null;
+  const now=Date.now()/1000,cand=OVERRIDE||N.url||V2_URL;let stats=null;
   if(cand){
     stats=await probe(cand);
     if(stats){B.mode='direct';B.comfy=cand;B.base=null}
-    else if(await reachable(cand)){            // 在线但没有 CORS（旧版 v2）→ 简化模式：盲提交 + 按文件名取图
-      B.mode='blind';B.comfy=cand;B.base=null;stats={devices:[],blind:true};
-    }else B.mode=null;
+    else{
+      B.mode=null;
+      // 旧版 v2 会话：ComfyUI 没开 CORS，会拒绝所有跨站请求，本页无法直连 → 引导到云电脑上的临时面板
+      const v2End=(N.session_started&&!N.v3)?N.session_started+11.5*3600:V2_END;
+      if(cand==V2_URL&&now<v2End&&!(N.stopped_ts>N.url_ts)){await refreshProxy();SV={phase:'legacy',now,ends_at:v2End,proxy:N.proxy,ntfyOk};renderStatus();return}
+    }
   }
   let q={running:0,pending:0};
   if(stats&&B.mode!='blind'){try{const j=await (await api('queue')).json();q={running:j.queue_running.length,pending:j.queue_pending.length}}catch(e){}}
@@ -283,9 +288,10 @@ function renderStatus(){
     const stage=STAGE_CN[r.stage]||(N.ack_ts>=(r.since||0)-5?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待云电脑响应…');
     svc.innerHTML=`<div class="bar" style="margin-top:4px"><i style="width:${Math.min(95,el/(13*60)*100)}%"></i></div>
      <div class="expl" style="margin-top:6px">已用 ${mmss(el)} · 当前：${stage}<br>冷启动一般 10-15 分钟，好了会自动切换，不用刷新页面。</div>`;
-  }else if(r.phase=='noproxy'){
-    st.innerHTML=`<span><i class="dot" style="background:var(--warn)"></i><b>绘图服务在线，但暂时连不上</b></span>`;
-    svc.innerHTML=`<div class="expl">本次是旧版会话，需要经云电脑中转，中转暂时不可用，请 1 分钟后刷新。</div>`;
+  }else if(r.phase=='legacy'){
+    st.innerHTML=`<span><i class="dot on"></i><b>绘图服务在线（旧版会话）</b></span>`;
+    svc.innerHTML=(r.proxy?`<a class="big" style="display:block;text-align:center;text-decoration:none" href="${r.proxy}">👉 打开今天的临时面板</a>`:'<div class="expl">临时面板地址暂时没取到，请稍后刷新。</div>')+
+     `<div class="expl">现在跑的是旧版会话（今晚 ${hhmm(r.ends_at)} 左右结束），它不允许本页直接连接，请先用上面的临时面板（首次打开点一下 pinggy 提示页的继续）。<br>旧版结束后再来本页点「启动绘图服务」，新版会话就能直接在这里用，闲置 30 分钟自动关闭。</div>`;
   }else{
     const why=r.ntfyOk===false?'⚠ 状态服务器(ntfy)连不上，请开 VPN 后刷新。':
       (N.stopped=='stopped-idle'?`上次因闲置 30 分钟已于 ${hhmm(N.stopped_ts)} 自动关闭。`:N.stopped=='stopped-manual'?`已于 ${hhmm(N.stopped_ts)} 手动关闭。`:N.stopped=='stopped-timelimit'?'上次已到最长时限自动结束。':'')
