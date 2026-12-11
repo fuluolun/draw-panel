@@ -65,6 +65,7 @@ input[type=range]{accent-color:var(--ac)}
 .go.off{background:#2a2f47}
 .clr{background:none;border:0;color:var(--mut);font-size:12px;cursor:pointer;float:right}
 </style>
+<style>.gwarn{margin-top:10px;background:#3a2a12;border:1px solid #ffb84d66;color:#ffd28a;border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.6}.gtoggle{display:block;margin-top:10px;font-size:14px;cursor:pointer}.gtoggle input{accent-color:#7c6cff;transform:scale(1.15);margin-right:6px}</style>
 </head>
 <body>
 <div class="wrap">
@@ -320,6 +321,36 @@ function toast(m){const t=document.createElement('div');t.textContent=m;t.style.
 let lastPing=0;
 setInterval(()=>{if(SV.phase=='online'&&N.v3&&!document.hidden&&Date.now()-lastAct<5*60e3&&Date.now()-lastPing>4.5*60e3){lastPing=Date.now();ntfyPub(CTL_TOPIC,'ping').catch(()=>{})}},30e3);
 
+// ===== 强度保护 =====
+const TOTAL_MAX=1.2,AES_ALONE_MAX=0.8,MAX_STYLES=3;
+let autobal=(()=>{try{return localStorage.getItem('autobal')!=='0'}catch(e){return true}})();
+const nameOf=id=>(STY.find(s=>s.id==id)||{n:id}).n;
+{const box=$('#styles');const w=document.createElement('div');w.innerHTML=`<div id="guardwarn" class="gwarn" style="display:none"></div>
+ <label class="gtoggle"><input type="checkbox" id="autobal" ${autobal?'checked':''}> 自动平衡强度 <span class="small">（总强度超过 1.2 时按比例缩小；「唯美大片」单独使用最高 0.8）</span></label>`;
+ box.parentNode.insertBefore(w,$('h2',box.parentNode)?null:box.nextSibling);
+ $('#autobal').onchange=e=>{autobal=e.target.checked;try{localStorage.setItem('autobal',autobal?'1':'0')}catch(x){}guardCheck()};}
+function guardWarnings(){
+  const ids=Object.keys(S.styles),w=[];if(!ids.length)return w;
+  const total=ids.reduce((a,i)=>a+S.styles[i],0);
+  if(total>TOTAL_MAX+1e-6)w.push(`总强度 ${total.toFixed(2)} 超过 ${TOTAL_MAX}，多个风格叠加过强容易画面糊掉、过饱和、五官变形。${autobal?'已开启「自动平衡强度」，生成时会自动按比例缩小到 1.2。':'建议降低强度，或开启「自动平衡强度」。'}`);
+  const real=ids.filter(i=>['nnegrat','awp','nsfw'].includes(i));
+  if(real.length&&ids.includes('anime'))w.push(`「${real.map(nameOf).join('」「')}」（半写实/写实）和「动漫插画」（二次元）方向相反，叠加容易画风混乱。建议只保留其中一类。`);
+  if(ids.includes('aes')&&ids.length>1)w.push(`「唯美大片」本身改动画风很强，再叠加其他风格容易过火。建议「唯美大片」单独使用，强度 0.6-0.8。`);
+  return w;
+}
+function guardCheck(){const w=guardWarnings(),el=$('#guardwarn');el.style.display=w.length?'block':'none';el.innerHTML=w.map(x=>'⚠ '+x).join('<br>');hint()}
+function balanceLoras(loras){
+  if(!autobal)return null;
+  loras=loras.map(l=>({...l}));let changed=false;
+  if(loras.length==1&&loras[0].id=='aes'&&loras[0].strength>AES_ALONE_MAX){loras[0].strength=AES_ALONE_MAX;changed=true}
+  const total=loras.reduce((a,l)=>a+l.strength,0);
+  if(loras.length>1&&total>TOTAL_MAX+1e-6){const k=TOTAL_MAX/total;loras.forEach(l=>l.strength=Math.round(l.strength*k*100)/100);changed=true}
+  return changed?loras:null;
+}
+$('#styles').addEventListener('input',guardCheck);$('#styles').addEventListener('click',()=>setTimeout(guardCheck,0));
+
+function applyGuard(loras){const b=balanceLoras(loras);if(b){toast('已自动平衡强度：'+b.map(l=>nameOf(l.id)+' '+l.strength.toFixed(2)).join('，'));return b}return loras}
+
 // ===== 页面控件 =====
 const STY=[{id:'nnegrat',n:'厚涂 2.5D',d:'半写实 · 亚洲美人'},{id:'gothic',n:'哥特线稿',d:'暗黑线条风 · 自动加触发词'},{id:'anime',n:'动漫插画',d:'日系 · 自动加触发词'},
  {id:'midj',n:'MJ 质感',d:'Midjourney 风格质感'},{id:'awp',n:'人像写真',d:'真实人像摄影'},{id:'nsfw',n:'无审查写实',d:'NSFW MASTER · 成人向'},{id:'aes',n:'唯美大片',d:'画面最精致 · 很慢(约6分钟)'}];
@@ -327,10 +358,10 @@ const SIZES=[['square','方 1024×1024'],['portrait','竖 832×1216'],['landscap
 const MODES=[['fast','快速 · 约30秒'],['full','精修+高清 · 约3-4分钟']];
 let S={styles:{},size:'square',count:1,mode:'fast',seedmode:'r'};
 STY.forEach(s=>{const el=document.createElement('div');el.className='sty';
-  el.innerHTML=`<b>${s.n}</b><small>${s.d}</small><div class="sl"><span class="v">0.8</span><input type="range" min="0.1" max="1.2" step="0.05" value="0.8"></div>`;
+  el.innerHTML=`<b>${s.n}</b><small>${s.d}</small><div class="sl"><span class="v">0.8</span><input type="range" min="0.1" max="1" step="0.05" value="0.8"></div>`;
   const r=el.querySelector('input'),v=el.querySelector('.v');
   r.oninput=()=>{v.textContent=(+r.value).toFixed(2);if(S.styles[s.id]!=null)S.styles[s.id]=+r.value};r.onclick=e=>e.stopPropagation();
-  el.onclick=()=>{if(S.styles[s.id]!=null){delete S.styles[s.id];el.classList.remove('sel')}else{S.styles[s.id]=+r.value;el.classList.add('sel')}};
+  el.onclick=()=>{if(S.styles[s.id]!=null){delete S.styles[s.id];el.classList.remove('sel')}else{if(Object.keys(S.styles).length>=MAX_STYLES){toast('最多同时选择 3 个风格');return}S.styles[s.id]=+r.value;el.classList.add('sel')}};
   $('#styles').appendChild(el)});
 function seg(id,items,key,cb){const box=$(id);items.forEach(([v,t])=>{const b=document.createElement('button');b.textContent=t;b.dataset.v=v;if(S[key]==v)b.className='on';
   b.onclick=()=>{S[key]=v;[...box.children].forEach(c=>c.classList.toggle('on',c==b));cb&&cb()};box.appendChild(b)})}
@@ -379,7 +410,7 @@ document.addEventListener('keydown',e=>{if(!$('#lb').classList.contains('on'))re
 $('#go').onclick=async()=>{
   if(busy)return;$('#err').textContent='';
   const raw=$('#prompt').value.trim();if(!raw){$('#err').textContent='请先输入提示词';return}
-  const d=prepare({prompt:raw,negative:$('#neg').value,mode:S.mode,size:S.size,count:+S.count,loras:Object.entries(S.styles).map(([id,strength])=>({id,strength})),
+  const d=prepare({prompt:raw,negative:$('#neg').value,mode:S.mode,size:S.size,count:+S.count,loras:applyGuard(Object.entries(S.styles).map(([id,strength])=>({id,strength}))),
     seed:S.seedmode=='f'&&$('#seed').value!==''?+$('#seed').value:null});
   busy=true;$('#go').disabled=true;$('#go').textContent='生成中…';
   const est=(d.mode=='full'?210:32)*(S.styles.aes!=null?(d.mode=='full'?1.6:11):1)*(d.mode=='full'?d.count:1+0.6*(d.count-1));
