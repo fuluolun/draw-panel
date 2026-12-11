@@ -1,0 +1,49 @@
+{
+ "nnegrat": {
+  "p": "一位年轻的亚洲女子的半身像，2.5D 厚涂风格，柔和的暖色光线，细腻的面部细节，背景是盛开的樱花街道",
+  "seed": 11,
+  "img": "ex/nnegrat.webp"
+ },
+ "gothic": {
+  "p": "一位身穿黑色蕾丝长裙的哥特少女站在破败的教堂里，彩色玻璃透进暗红色的光，精致的线条，G0thicL1nes",
+  "seed": 12,
+  "img": "ex/gothic.webp"
+ },
+ "anime": {
+  "p": "anime illustrious, 一个长发少女站在开满花的山坡上，微风，柔和的阳光，清新的日系插画",
+  "seed": 13,
+  "img": "ex/anime.webp"
+ },
+ "midj": {
+  "p": "梦幻森林里的精灵少女，发光的蝴蝶环绕，电影级光影，色彩浓郁，细节丰富，魔幻氛围",
+  "seed": 14,
+  "img": "ex/midj.webp"
+ },
+ "awp": {
+  "p": "一位身穿白色衬衫的年轻亚洲女性的人像写真，自然窗光，细腻的皮肤质感，85mm 镜头，浅景深，干净的背景",
+  "seed": 15,
+  "img": "ex/awp.webp"
+ },
+ "nsfw": {
+  "p": "一位年轻女性坐在咖啡馆的窗边，柔和的自然光，写实摄影，细节丰富，安静惬意的氛围",
+  "seed": 16,
+  "img": "ex/nsfw.webp"
+ },
+ "aes": {
+  "p": "一位身穿白色长裙的少女站在海边，黄昏的金色逆光，唯美梦幻的电影感，细腻的光影与色彩",
+  "seed": 17,
+  "img": "ex/aes.webp"
+ },
+ "acg": {
+  "p": "动漫风格，一位戴着蕾丝帽子的女性，手拿链条眼镜，表情专注，背景为橙色。",
+  "seed": 18,
+  "img": null,
+  "note": "这个 LoRA 还没下载到当前的云端会话里（下次启动自动下载）"
+ },
+ "pm": {
+  "p": "pronmstr. photo of a young woman in a sunlit bedroom, wearing a cozy knit sweater, soft natural window light, realistic high-quality 4K photo",
+  "seed": 19,
+  "img": null,
+  "note": "Pornmaster 的 LoRA 还没下载到当前云端会话；示例图为避免不合适内容不展示，只提供提示词"
+ }
+}

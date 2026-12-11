@@ -78,6 +78,20 @@ input[type=range]{accent-color:var(--ac)}
 .owf{margin-top:8px;width:100%;background:none;border:1px dashed var(--line);color:var(--ac2);border-radius:9px;padding:4px 0;font:inherit;font-size:12px;cursor:pointer}
 .owf:hover{border-color:var(--ac2)}
 @media(max-width:520px){.mgrid{grid-template-columns:1fr}}
+.brow{display:flex;gap:6px;margin-top:8px}.brow button{flex:1;margin:0}
+.exb{background:none;border:1px dashed var(--line);color:var(--ac);border-radius:9px;padding:4px 0;font:inherit;font-size:12px;cursor:pointer}
+.stopgen{display:none;margin-top:10px;width:100%;background:#3a1d28;border:1px solid #ff5d7388;color:#ff8a9a;border-radius:12px;padding:10px;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.stopgen:disabled{opacity:.6}
+.lbwrap{position:relative;display:inline-block;max-width:100%}
+.redo-ov{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:#000a;backdrop-filter:blur(6px);color:#fff;border:1px solid #fff4;border-radius:99px;padding:8px 16px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.exm{position:fixed;inset:0;background:#000c;backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;z-index:55;padding:14px}
+.exm.on{display:flex}
+.exc{background:var(--card);border:1px solid var(--line);border-radius:16px;max-width:520px;width:100%;max-height:92vh;overflow:auto;padding:14px}
+.exc img{width:100%;border-radius:12px;display:block;background:var(--card2)}
+.exph{background:var(--card2);border:1px dashed var(--line);border-radius:12px;padding:34px 12px;text-align:center;color:var(--mut);font-size:14px}
+.expr{background:var(--card2);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.exc .bt{display:flex;gap:8px;flex-wrap:wrap}.exc .bt button{flex:1;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit;cursor:pointer}
+.exc .bt button.pri{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
 </style>
 <style>.gwarn{margin-top:10px;background:#3a2a12;border:1px solid #ffb84d66;color:#ffd28a;border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.6}.gtoggle{display:block;margin-top:10px;font-size:14px;cursor:pointer}.gtoggle input{accent-color:#7c6cff;transform:scale(1.15);margin-right:6px}</style>
 </head>
@@ -124,7 +138,7 @@ input[type=range]{accent-color:var(--ac)}
 </div>
 
 <button class="go" id="go">✨ 生成</button>
-<div class="prog" id="prog"><div class="bar"><i id="bar"></i></div><p id="progtxt"></p></div>
+<div class="prog" id="prog"><div class="bar"><i id="bar"></i></div><p id="progtxt"></p><button class="stopgen" id="stopgen" type="button">⏹ 停止生成</button></div>
 <div class="err" id="err"></div>
 
 <div class="card" style="margin-top:16px">
@@ -137,9 +151,12 @@ input[type=range]{accent-color:var(--ac)}
 
 <div class="lb" id="lb">
   <button class="nav" id="prev" style="left:10px">‹</button><button class="nav" id="next" style="right:10px">›</button>
-  <img id="lbimg"><div class="meta" id="lbmeta"></div>
-  <div class="bt"><a id="lbdl" href="#">⬇ 下载</a><button id="lbcp">复制提示词</button><button id="lbclose">关闭</button></div>
+  <div class="lbwrap"><img id="lbimg"><button class="redo-ov" id="lbredo2" type="button">🔁 用同样设置再生成</button></div><div class="meta" id="lbmeta"></div>
+  <div class="bt"><button id="lbredo">🔁 用同样设置再生成</button><a id="lbdl" href="#">⬇ 下载</a><button id="lbcp">复制提示词</button><button id="lbclose">关闭</button></div>
 </div>
+
+<div class="exm" id="exm"><div class="exc"><b id="exT"></b><div style="margin-top:8px" id="exI"></div><div class="expr" id="exP"></div>
+  <div class="bt"><button class="pri" id="exFill">✍ 一键填入（选中该风格 + 填好提示词）</button><button id="exCp">复制提示词</button><button id="exX">关闭</button></div></div></div>
 
 <script>
 // ===== 配置（全是公开的 ntfy 话题名，没有任何密钥） =====
@@ -248,7 +265,7 @@ async function probeRetry(url,tries=3){
 let lastGoodStats=null,probeFails=0;
 async function probe(url,timeout=8000){
   const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);
-  try{const r=await fetch(url+'/system_stats',{signal:c.signal,cache:'no-store'});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}
+  try{const r=await fetch(url+'/system_stats',{signal:c.signal,cache:'no-store'});if(!r.ok)return null;const j=await r.json();return j&&j.system?j:null}catch(e){return null}finally{clearTimeout(t)}   // 必须真的拿到 ComfyUI 的 system_stats 才算连通（隧道的错误页/HTML 不算）
 }
 function reachable(url){ // 不需要 CORS 的可达性检测：加载 ComfyUI 前端自带的图标（隧道失效时 Cloudflare 返回 HTML，加载会失败）
   return new Promise(res=>{const im=new Image();const t=setTimeout(()=>{im.src='';res(false)},8000);
@@ -260,12 +277,14 @@ async function proxyStats(base){
 }
 
 // ===== ntfy 状态 =====
-const N={gpu:null,t0:0,last:'',last_ts:0,url:null,url_ts:0,session_started:0,v3:false,stage:'',stage_ts:0,stopped:'',stopped_ts:0,ack_ts:0,busy:'',busy_ts:0,failed:'',failed_ts:0,proxy:null};
+const N={tunnel:'',gpu:null,t0:0,last:'',last_ts:0,url:null,url_ts:0,session_started:0,v3:false,stage:'',stage_ts:0,stopped:'',stopped_ts:0,ack_ts:0,busy:'',busy_ts:0,failed:'',failed_ts:0,proxy:null};
 function applyMsg(m){
   const txt=(m.message||'').trim(),t=m.time||0;
-  let x=txt.match(/^URL (https:\/\/[a-z0-9-]+\.trycloudflare\.com)/);
+  let x=txt.match(/^URL (https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:trycloudflare\.com|lhr\.life|localhost\.run|serveousercontent\.com|serveo\.net))/);   // 主隧道 cloudflared，备用 localhost.run / serveo
   if(x){if(t>=N.url_ts){N.url=x[1];N.url_ts=t}return}
-  if(txt.startsWith('STATE starting')||txt.startsWith('v2 kernel started')){N.session_started=t;N.v3=txt.includes('v3');N.stage='starting';N.stage_ts=t;N.last='';N.last_ts=0;N.gpu=null;N.t0=0;return}
+  if(txt.startsWith('STATE starting')||txt.startsWith('v2 kernel started')){N.session_started=t;N.v3=txt.includes('v3');N.stage='starting';N.stage_ts=t;N.last='';N.last_ts=0;N.gpu=null;N.t0=0;N.tunnel='';return}
+  x=txt.match(/^INFO tunnel=(\S+)/);
+  if(x){if(t>=N.session_started-5)N.tunnel=x[1];return}
   x=txt.match(/^INFO gpu=(\S+) count=(\d+) t0=(\d+)/);
   if(x){if(t>=N.session_started-5){N.gpu={name:x[1].replace(/_/g,' '),count:+x[2]};N.t0=+x[3]}return}
   if(txt.startsWith('STATE start-ack')){N.ack_ts=t;return}
@@ -302,7 +321,8 @@ async function refreshProxy(){
 const ntfyPub=(topic,msg)=>fetch('https://ntfy.sh/'+topic,{method:'POST',body:msg});
 
 // ===== 状态机 =====
-let SV={phase:'?'},lastAct=Date.now(),busy=false,startClicked=0;
+let SV={phase:'?'},lastAct=Date.now(),busy=false,startClicked=0,CUR=null;
+class CancelErr extends Error{}
 let statusBusy=false,statusAgain=false,lastPhase=null;
 async function status(){
   if(statusBusy){statusAgain=true;return}
@@ -315,7 +335,7 @@ async function statusOnce(){
   const now=Date.now()/1000;
   // 候选地址：最新 URL 消息 → 上一次连上的地址 → 旧版 v2 地址；逐个探测（每个最多 3 次）
   const cands=[];[OVERRIDE||N.url,B.lastGood&&(now-B.lastGoodTs<6*3600)?B.lastGood:null,OVERRIDE?null:V2_URL].forEach(u=>{if(u&&!cands.includes(u))cands.push(u)});
-  let stats=null,cand=cands[0]||null;
+  let stats=null,cand=cands[0]||null,shaky=false;
   for(const u of cands){
     // 已在线的地址探测 3 次，其它候选只探 1 次
     const r=await probeRetry(u,(B.comfy==u||u==cands[0])?3:1);
@@ -326,7 +346,7 @@ async function statusOnce(){
     probeFails++;
     // 之前在线、且内核没有报告停止：短暂探测失败不立刻判定断开（保留上次状态，下一轮再试）
     const stoppedAfter=N.stopped_ts>Math.max(N.url_ts,N.session_started);
-    if(B.lastGood&&lastGoodStats&&!stoppedAfter&&probeFails<3&&lastPhase=='online'){stats=lastGoodStats;B.mode='direct';B.comfy=B.lastGood}
+    if(B.lastGood&&lastGoodStats&&!stoppedAfter&&probeFails<3&&lastPhase=='online'){stats=lastGoodStats;B.mode='direct';B.comfy=B.lastGood;shaky=true}
     else{
       B.mode=null;
       const v2End=(N.session_started&&!N.v3)?N.session_started+11.5*3600:V2_END;
@@ -339,12 +359,13 @@ async function statusOnce(){
   let phase;
   const startRef=Math.max(N.ack_ts,startClicked/1000);
   if(stats)phase=(window.stopSent&&now-window.stopSent<300&&N.stopped_ts<window.stopSent)?'stopping':'online';
+  else if(N.v3&&N.url&&!OVERRIDE&&N.url_ts>=Math.max(startRef,N.session_started-5)&&N.stopped_ts<N.url_ts&&now-Math.max(B.lastGoodTs||0,N.url_ts)<10*60)phase=now-N.url_ts<180&&(!B.lastGood||B.lastGood!=N.url)?'verifying':'unreachable';   // 有地址但还没验证通过：不显示在线
   else if(startRef&&now-startRef<45*60&&N.stopped_ts<startRef&&!(N.failed_ts>startRef))phase='starting';
   else if(N.session_started>N.stopped_ts&&N.session_started>N.url_ts&&now-N.session_started<45*60)phase='starting';
   else phase='offline';
   lastPhase=phase;
   const since=phase=='starting'?(Math.min(...[N.ack_ts,startClicked/1000,N.session_started].filter(x=>x&&now-x<45*60))||N.session_started):null;
-  SV={phase,now,stats,q,since,ntfyOk,can_stop:N.v3,ends_at:N.session_started?N.session_started+11.5*3600:null,
+  SV={phase,now,stats,q,since,ntfyOk,shaky,can_stop:N.v3,ends_at:N.session_started?N.session_started+11.5*3600:null,
       stage:N.stage_ts>=(since||0)-5?N.stage:'',failed:N.failed_ts>startRef?N.failed:'',busy:N.busy_ts>=startRef-5?N.busy:''};
   if(phase=='online'&&/^⚠ 绘图服务(还在启动中|没有在运行|没有连接)/.test($('#err').textContent))$('#err').textContent='';
   renderStatus();
@@ -372,6 +393,11 @@ function renderStatus(){
     const stage=STAGE_CN[r.stage]||(N.ack_ts>=(r.since||0)-5?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待云电脑响应…');
     svc.innerHTML=`<div class="bar" style="margin-top:4px"><i style="width:${Math.min(95,el/(13*60)*100)}%"></i></div>
      <div class="expl" style="margin-top:6px"><b>启动中，约 ${Math.max(1,Math.ceil(15-el/60))} 分钟后可用</b>（已用 ${mmss(el)}）· 当前：${stage}<br>冷启动一般 10-15 分钟，好了会自动切换，不用刷新页面。</div>`;
+  }else if(r.phase=='verifying'||r.phase=='unreachable'){
+    const v=r.phase=='verifying';
+    st.innerHTML=`<span><i class="dot" style="background:var(--warn);box-shadow:0 0 10px var(--warn)"></i><b>${v?'正在验证地址…':'地址暂时连不上'}</b></span>${r.can_stop?'<button class="stopbtn" id="stopb">立即关闭</button>':''}`;
+    svc.innerHTML=`<div class="expl">${v?'云端已启动并拿到了公网地址，正在确认它<b>真的能连通</b>（通常 10–60 秒）。确认成功后才会显示「在线」，不用刷新。':'⚠ 云端会话还在运行，但这个地址现在访问不了。内核每 30 秒自检一次，连续失败会<b>自动切换到备用隧道</b>并发布新地址，本页会自动接上（一般 1–3 分钟）。'}<br><button class="clr" id="recheck" style="float:none;margin-top:6px;border:1px solid var(--line);border-radius:8px;padding:3px 10px">立即重新检测</button></div>`;
+    const sb=$('#stopb');if(sb)sb.onclick=stopSvc;$('#recheck').onclick=()=>{status();toast('正在重新检测…')};
   }else if(r.phase=='legacy'){
     st.innerHTML=`<span><i class="dot on"></i><b>绘图服务在线（旧版会话）</b></span>`;
     svc.innerHTML=(r.proxy?`<a class="big" style="display:block;text-align:center;text-decoration:none" href="${r.proxy}">👉 打开今天的临时面板</a>`:'<div class="expl">临时面板地址暂时没取到，请稍后刷新。</div>')+
@@ -385,9 +411,10 @@ function renderStatus(){
      <div class="expl">${why} 点一下会在 Kaggle 上开一台 T4 显卡云电脑，<b>冷启动约 10-15 分钟</b>，好了自动切换。<br>不用时<b>闲置 30 分钟自动关闭</b>，也可以随时点「立即关闭」，节省每周 GPU 额度。</div>`;
     $('#startb').onclick=startSvc;
   }
+  if(r.shaky&&r.phase=='online')st.insertAdjacentHTML('beforeend','<span class="pill" style="color:var(--warn)">连接不稳，重新验证中…</span>');
   renderMon();
   const on=r.phase=='online';$('#go').disabled=busy||!on;$('#go').classList.toggle('off',!on);
-  if(!busy)$('#go').textContent=on?'✨ 生成':r.phase=='starting'?'⏳ 启动中，约 '+Math.max(1,Math.ceil(15-(r.since?r.now-r.since:0)/60))+' 分钟后可生成':'✨ 生成（请先启动绘图服务）';
+  if(!busy)$('#go').textContent=on?'✨ 生成':(r.phase=='verifying'||r.phase=='unreachable')?'⏳ 正在验证地址，请稍候':r.phase=='starting'?'⏳ 启动中，约 '+Math.max(1,Math.ceil(15-(r.since?r.now-r.since:0)/60))+' 分钟后可生成':'✨ 生成（请先启动绘图服务）';
 }
 // ===== 运行监控卡 =====
 const Q={ts:0};
@@ -419,13 +446,15 @@ function renderMon(){
   let stage='—',pct=0;
   if(live){stage='在线 · ComfyUI 已就绪';pct=100}
   else if(starting){const i=STAGES.indexOf(r.stage);stage=(STAGE_CN[r.stage]||(N.ack_ts?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待响应'));pct=i>=0?(i+1)/(STAGES.length+1)*100:5}
+  else if(r.phase=='verifying'){stage='已拿到地址，正在验证能否连通';pct=92}
+  else if(r.phase=='unreachable'){stage='地址暂时连不上（等待自动切换备用隧道）';pct=92}
   else if(r.phase=='legacy'){stage='旧版会话运行中';pct=100}
   else{stage=N.stopped=='stopped-idle'?'已因闲置自动关闭':N.stopped=='stopped-manual'?'已手动关闭':N.stopped?'已结束':'未运行';pct=0}
   $('#m_stage').textContent=stage;$('#m_bar').style.width=pct+'%';
   $('#m_last').textContent=(active&&N.last)?`最新状态：${N.last}（${fmtHM(N.last_ts)}）`:'';
-  const url=live?(B.comfy||N.url):null,op=$('#m_open');
-  if(url){$('#m_url').textContent=url.replace('https://','');op.href=url;op.classList.remove('dis');$('#m_url2').textContent='原版 ComfyUI 界面（节点式工作流）；本页「生成」用的就是这个地址'}
-  else{$('#m_url').textContent=starting?'启动完成后显示':'—';op.removeAttribute('href');op.classList.add('dis');
+  const url=live?(B.comfy||N.url):null,pu=(r.phase=='verifying'||r.phase=='unreachable')?N.url:null,op=$('#m_open');
+  if(url){$('#m_url').textContent=url.replace('https://','');op.href=url;op.classList.remove('dis');$('#m_url2').textContent='已验证可连通 · '+`隧道：${N.tunnel||(/trycloudflare/.test(url)?'cloudflared':/lhr\.life|localhost\.run/.test(url)?'localhost.run':/serveo/.test(url)?'serveo':'未知')}`+' · 原版 ComfyUI 界面，本页「生成」用的就是这个地址'}
+  else{$('#m_url').textContent=pu?pu.replace('https://','')+'（未验证）':starting?'启动完成后显示':'—';op.removeAttribute('href');op.classList.add('dis');
     $('#m_url2').textContent=N.url&&r.phase=='offline'?'上次的地址已失效（每次启动都会换新地址）':''}
   const q=$('#m_q'),qb=$('#m_qbar'),q2=$('#m_q2');
   if(Q.ts&&now-Q.ts<8*3600){
@@ -444,6 +473,18 @@ function tickMon(){
 }
 setInterval(tickMon,1000);
 setInterval(refreshQuota,5*60e3);
+
+// ===== 每个风格的示例图 + 提示词（一键填入） =====
+let EXS=null;
+async function openExample(id){
+  try{if(!EXS)EXS=await (await fetch('examples.json',{cache:'no-cache'})).json()}catch(e){toast('示例加载失败');return}
+  const e=EXS[id];if(!e){toast('这个风格暂时没有示例');return}
+  $('#exT').textContent=nameOf(id)+' · 示例';$('#exP').textContent=e.p;
+  $('#exI').innerHTML=e.img?`<img src="${e.img}" alt="示例图" onerror="this.outerHTML='<div class=exph>示例图加载失败</div>'">`:`<div class="exph">示例图下次启动后补<br><small>${e.note||'这个 LoRA 还没有下载到当前的云端会话里'}</small></div>`;
+  $('#exFill').onclick=()=>{applyCfg({styles:{[id]:0.8},size:'square',count:1,mode:'fast',seed:null,raw:e.p,neg:''});$('#exm').classList.remove('on');window.scrollTo({top:0,behavior:'smooth'});toast('已填入示例提示词并选中「'+nameOf(id)+'」，点「生成」即可')};
+  $('#exCp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(e.p);$('#exCp').textContent='已复制 ✓';setTimeout(()=>$('#exCp').textContent='复制提示词',1200)};
+  $('#exm').classList.add('on')}
+$('#exX').onclick=()=>$('#exm').classList.remove('on');$('#exm').onclick=e=>{if(e.target.id=='exm')$('#exm').classList.remove('on')};
 
 // ===== 在 ComfyUI 打开（每个风格一个工作流） =====
 let WFS=null;
@@ -537,8 +578,9 @@ const SIZES=[['square','方 1024×1024'],['portrait','竖 832×1216'],['landscap
 const MODES=[['fast','快速 · 约30秒'],['full','精修+高清 · 约3-4分钟']];
 let S={styles:{},size:'square',count:1,mode:'fast',seedmode:'r'};
 STY.forEach(s=>{const el=document.createElement('div');el.className='sty';
-  el.innerHTML=`<b>${s.n}</b><small>${s.d}</small><div class="sl"><span class="v">0.8</span><input type="range" min="0.1" max="1" step="0.05" value="0.8"></div><button class="owf" type="button" title="在 ComfyUI 里打开这个风格的工作流（会带上你当前的提示词和强度）">在 ComfyUI 打开 ↗</button>`;
+  el.innerHTML=`<b>${s.n}</b><small>${s.d}</small><div class="sl"><span class="v">0.8</span><input type="range" min="0.1" max="1" step="0.05" value="0.8"></div><div class="brow"><button class="exb" type="button">示例 &amp; 提示词</button><button class="owf" type="button" title="在 ComfyUI 里打开这个风格的工作流（会带上你当前的提示词和强度）">在 ComfyUI 打开 ↗</button></div>`;
   el.querySelector('.owf').onclick=e=>{e.stopPropagation();openInComfy(s.id,+r.value)};
+  el.querySelector('.exb').onclick=e=>{e.stopPropagation();openExample(s.id)};
   const r=el.querySelector('input'),v=el.querySelector('.v');
   r.oninput=()=>{v.textContent=(+r.value).toFixed(2);if(S.styles[s.id]!=null)S.styles[s.id]=+r.value};r.onclick=e=>e.stopPropagation();
   el.onclick=()=>{if(S.styles[s.id]!=null){delete S.styles[s.id];el.classList.remove('sel')}else{if(Object.keys(S.styles).length>=MAX_STYLES){toast('最多同时选择 3 个风格');return}S.styles[s.id]=+r.value;el.classList.add('sel')}};
@@ -569,22 +611,49 @@ async function renderGal(){const b=$('#gal');if(B.mode=='blind'){b.innerHTML='<d
   try{const h=await (await api('history?max_items=60')).json();const items=[];
     for(const v of Object.values(h)){if(!v.status||v.status.status_str!='success')continue;let ts=0;
       for(const m of v.status.messages||[])if(m[0]=='execution_success')ts=m[1].timestamp||0;
-      for(const o of Object.values(v.outputs||{}))for(const i of o.images||[])if(i.type=='output')items.push({...i,ts})}
+      const cfg=cfgFromGraph((v.prompt||[])[2]||{});for(const o of Object.values(v.outputs||{}))for(const i of o.images||[])if(i.type=='output')items.push({...i,ts,cfg,prompt:cfg&&cfg.raw,seed:cfg&&cfg.seed})}
     items.sort((a,b)=>b.ts-a.ts);render(b,items.slice(0,60),'服务器上还没有图片')}catch(e){b.innerHTML='<div class="empty">画廊加载失败（绘图服务没在运行？）</div>'}}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x==b));
   $('#mine').style.display=b.dataset.t=='mine'?'':'none';$('#gal').style.display=b.dataset.t=='gal'?'':'none';if(b.dataset.t=='gal')renderGal()});
+function setSeg(id,key,val){S[key]=val;[...$(id).children].forEach(c=>c.classList.toggle('on',c.dataset.v==String(val)))}
+function applyCfg(c){
+  S.styles={};
+  document.querySelectorAll('#styles .sty').forEach((el,k)=>{const id=STY[k].id,on=c.styles&&c.styles[id]!=null;el.classList.toggle('sel',on);
+    if(on){S.styles[id]=+c.styles[id];el.querySelector('input').value=c.styles[id];el.querySelector('.v').textContent=(+c.styles[id]).toFixed(2)}});
+  if(c.size&&SIZEPX[c.size])setSeg('#size','size',c.size);
+  if(c.count)setSeg('#count','count',c.count);
+  if(c.mode)setSeg('#mode','mode',c.mode);
+  if(c.seed!=null&&c.seed!==''){S.seedmode='f';$('#seed').value=c.seed}else{S.seedmode='r';$('#seed').value=''}
+  [...$('#seedmode').children].forEach(b=>b.classList.toggle('on',b.dataset.v==S.seedmode));$('#seed').style.display=S.seedmode=='f'?'':'none';
+  $('#prompt').value=c.raw||c.prompt||'';$('#neg').value=c.neg||'';
+  guardCheck();hint();
+}
+function redo(){const it=LB[li];if(!it)return;
+  applyCfg(it.cfg||{raw:it.prompt,seed:it.seed});$('#lb').classList.remove('on');window.scrollTo({top:0,behavior:'smooth'});
+  toast(it.cfg?'已填回风格、强度、种子、画幅和提示词，点「生成」即可':'已填回提示词和种子（这张图没有保存其它设置）')}
+$('#lbredo').onclick=redo;$('#lbimg').onclick=e=>{e.stopPropagation();redo()};   // 点大图本身也会填回设置
+$('#lbredo2').onclick=e=>{e.stopPropagation();redo()};
+function cfgFromGraph(g){   // 服务器画廊的图：从 ComfyUI 记录的工作流反推设置
+  try{const ids=Object.fromEntries(Object.entries(LORAS).map(([id,v])=>[v[0],id])),c={styles:{},mode:'fast',count:1,seed:null};let full=false;
+    for(const n of Object.values(g)){const i=n.inputs||{};
+      if(n.class_type=='LoraLoaderModelOnly'&&ids[i.lora_name])c.styles[ids[i.lora_name]]=+i.strength_model;
+      else if(n.class_type=='CLIPTextEncode'&&!c.raw)c.raw=i.text;
+      else if(n.class_type=='EmptySD3LatentImage'){c.count=i.batch_size;const k=Object.entries(SIZEPX).find(([,v])=>v[0]==i.width&&v[1]==i.height);if(k)c.size=k[0]}
+      else if(n.class_type=='KSampler'&&c.seed==null)c.seed=i.seed;
+      else if(n.class_type=='FaceDetailer')full=true}
+    if(full)c.mode='full';return c.raw?c:null}catch(e){return null}}
 function openLB(items,k){LB=items;li=k;showLB();$('#lb').classList.add('on')}
 function showLB(){const it=LB[li];setImg($('#lbimg'),it,false);
-  $('#lbmeta').textContent=it.prompt?`${it.prompt}${it.seed?'  ·  种子 '+it.seed:''}`:it.filename;$('#lbcp').style.display=it.prompt?'':'none'}
+  $('#lbmeta').textContent=it.prompt?`${it.prompt}${it.seed?'  ·  种子 '+it.seed:''}`:it.filename;$('#lbcp').style.display=it.prompt?'':'none';$('#lbredo').style.display=$('#lbredo2').style.display=(it.cfg||it.prompt)?'':'none'}
 $('#lbdl').onclick=async e=>{e.preventDefault();const it=LB[li];
   try{const b=await (await api(viewUrl(it,false))).blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=it.filename;a.click()}
   catch(err){if(B.mode=='direct'||B.mode=='blind')window.open(B.comfy+'/'+viewUrl(it,false),'_blank');else toast('下载失败')}};
 $('#prev').onclick=e=>{e.stopPropagation();li=(li-1+LB.length)%LB.length;showLB()};
 $('#next').onclick=e=>{e.stopPropagation();li=(li+1)%LB.length;showLB()};
 $('#lbclose').onclick=()=>$('#lb').classList.remove('on');
-$('#lb').onclick=e=>{if(e.target.id=='lb'||e.target.id=='lbimg')$('#lb').classList.remove('on')};
+$('#lb').onclick=e=>{if(e.target.id=='lb'||e.target.classList.contains('lbwrap'))$('#lb').classList.remove('on')};
 $('#lbcp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(LB[li].prompt||'');$('#lbcp').textContent='已复制 ✓';setTimeout(()=>$('#lbcp').textContent='复制提示词',1200)};
-document.addEventListener('keydown',e=>{if(!$('#lb').classList.contains('on'))return;if(e.key=='Escape')$('#lb').classList.remove('on');if(e.key=='ArrowLeft')$('#prev').click();if(e.key=='ArrowRight')$('#next').click()});
+document.addEventListener('keydown',e=>{if(e.key=='Escape')$('#exm').classList.remove('on');if(!$('#lb').classList.contains('on'))return;if(e.key=='Escape')$('#lb').classList.remove('on');if(e.key=='ArrowLeft')$('#prev').click();if(e.key=='ArrowRight')$('#next').click()});
 
 // ===== 生成 =====
 $('#go').onclick=async()=>{
@@ -596,6 +665,7 @@ $('#go').onclick=async()=>{
   const d=prepare({prompt:raw,negative:$('#neg').value,mode:S.mode,size:S.size,count:+S.count,loras:applyGuard(Object.entries(S.styles).map(([id,strength])=>({id,strength}))),
     seed:S.seedmode=='f'&&$('#seed').value!==''?+$('#seed').value:null});
   busy=true;$('#go').disabled=true;$('#go').textContent='生成中…';
+  CUR={pid:null,cancelled:false};$('#stopgen').style.display=B.mode=='blind'?'none':'block';$('#stopgen').disabled=false;$('#stopgen').textContent='⏹ 停止生成';
   const est=(d.mode=='full'?210:32)*(S.styles.aes!=null?(d.mode=='full'?1.6:11):1)*(d.mode=='full'?d.count:1+0.6*(d.count-1));
   $('#prog').classList.add('on');$('#bar').style.width='2%';$('#progtxt').textContent='提交任务…';
   const t0=Date.now();let timer;
@@ -603,16 +673,17 @@ $('#go').onclick=async()=>{
     if(B.mode=='blind'){await genBlind(d,t0,est);return}
     const r=await api('prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:buildGraph(d)})});
     const j=await r.json();if(j.node_errors&&Object.keys(j.node_errors).length)throw new Error('提交失败 '+JSON.stringify(j.node_errors).slice(0,200));
-    const pid=j.prompt_id;let state='pending',ahead=0;
+    const pid=j.prompt_id;CUR.pid=pid;if(CUR.cancelled){await doCancel(CUR);await waitIdle(pid);throw new CancelErr()}let state='pending',ahead=0;
     timer=setInterval(()=>{const el=(Date.now()-t0)/1000;$('#bar').style.width=(state=='pending'?3:Math.min(95,5+90*(1-Math.exp(-el/est*1.6))))+'%';
       $('#progtxt').textContent=(state=='pending'?`排队中，前面还有 ${ahead} 个任务… `:'正在绘制… ')+`已用 ${Math.round(el)} 秒（预计约 ${Math.round(est)} 秒）`},500);
     while(true){
-      await new Promise(r=>setTimeout(r,2000));
+      for(let w=0;w<4;w++){await new Promise(r=>setTimeout(r,500));if(CUR.cancelled){await doCancel(CUR);await waitIdle(pid);throw new CancelErr()}}
       const h=await (await api('history/'+pid)).json();
       if(h[pid]){const v=h[pid];
         if(v.status&&v.status.status_str=='success'){
           const imgs=[];for(const o of Object.values(v.outputs||{}))for(const i of o.images||[])if(i.type=='output')imgs.push(i);
-          localStorage.setItem(KEY,JSON.stringify(imgs.map(i=>({...i,prompt:d.prompt,seed:d.seed,ts:Date.now()})).concat(hist()).slice(0,120)));
+          const cfg={styles:Object.fromEntries(d.loras.map(l=>[l.id,l.strength])),size:d.size,count:d.count,mode:d.mode,seed:d.seed,raw,neg:d.negative||''};   // 每张图都记下全部设置，方便「用同样设置再生成」
+          localStorage.setItem(KEY,JSON.stringify(imgs.map(i=>({...i,prompt:d.prompt,seed:d.seed,cfg,ts:Date.now()})).concat(hist()).slice(0,120)));
           $('#bar').style.width='100%';$('#progtxt').textContent=`完成，用时 ${Math.round((Date.now()-t0)/1000)} 秒 · 种子 ${d.seed}`;
           document.querySelector('.tabs button[data-t=mine]').click();renderMine();$('#mine').scrollIntoView({behavior:'smooth',block:'start'});break}
         let err='生成失败';for(const m of (v.status&&v.status.messages)||[])if(m[0]=='execution_error')err=(m[1].exception_message||err).slice(0,300);
@@ -620,9 +691,25 @@ $('#go').onclick=async()=>{
       const q=await (await api('queue')).json();
       if(q.queue_running.some(x=>x[1]==pid))state='running';else{const i=q.queue_pending.findIndex(x=>x[1]==pid);if(i>=0){state='pending';ahead=i+q.queue_running.length}}
     }
-  }catch(e){$('#err').textContent='⚠ '+e.message;$('#prog').classList.remove('on')}
-  finally{clearInterval(timer);busy=false;status()}
+  }catch(e){
+    if(e instanceof CancelErr){$('#err').textContent='';$('#prog').classList.remove('on');toast('已取消生成')}
+    else{$('#err').textContent='⚠ '+e.message;$('#prog').classList.remove('on')}}
+  finally{clearInterval(timer);busy=false;CUR=null;$('#stopgen').style.display='none';status()}
 };
+$('#stopgen').onclick=async()=>{if(!CUR||CUR.cancelled)return;CUR.cancelled=true;$('#stopgen').disabled=true;$('#stopgen').textContent='正在取消…';$('#progtxt').textContent='正在取消…'};
+async function doCancel(c){   // 排队中 → 从 /queue 删除；正在跑 → /interrupt（只在确认是我们的任务时才中断，不会误伤别人的任务）
+  if(!c.pid)return;const H={'Content-Type':'application/json'};
+  try{
+    const q=await (await api('queue')).json();
+    if(q.queue_pending.some(x=>x[1]==c.pid))await api('queue',{method:'POST',headers:H,body:JSON.stringify({delete:[c.pid]})});
+    if(q.queue_running.some(x=>x[1]==c.pid))await api('interrupt',{method:'POST',headers:H,body:JSON.stringify({prompt_id:c.pid})});
+  }catch(e){console.warn('cancel',e)}
+}
+async function waitIdle(pid){   // 等任务真的离开队列；刚开始执行的任务偶尔会吞掉第一次中断，所以每 3 秒补发一次
+  for(let i=0;i<40;i++){try{const q=await (await api('queue')).json();
+    if(!q.queue_running.some(x=>x[1]==pid)&&!q.queue_pending.some(x=>x[1]==pid))return;
+    if(i%6==5&&q.queue_running.some(x=>x[1]==pid))await api('interrupt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt_id:pid})})}catch(e){return}
+    await new Promise(r=>setTimeout(r,500))}}
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c=='x'?r:(r&3|8)).toString(16)});
 function imgExists(url){return new Promise(res=>{const im=new Image();im.onload=()=>res(true);im.onerror=()=>res(false);im.src=url})}
 async function genBlind(d,t0,est){
