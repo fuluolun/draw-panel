@@ -318,6 +318,7 @@ async function statusOnce(){
   const since=phase=='starting'?(Math.min(...[N.ack_ts,startClicked/1000,N.session_started].filter(x=>x&&now-x<45*60))||N.session_started):null;
   SV={phase,now,stats,q,since,ntfyOk,can_stop:N.v3,ends_at:N.session_started?N.session_started+11.5*3600:null,
       stage:N.stage_ts>=(since||0)-5?N.stage:'',failed:N.failed_ts>startRef?N.failed:'',busy:N.busy_ts>=startRef-5?N.busy:''};
+  if(phase=='online'&&/^⚠ 绘图服务(还在启动中|没有在运行|没有连接)/.test($('#err').textContent))$('#err').textContent='';
   renderStatus();
 }
 const STAGE_CN={starting:'已分配 GPU，正在准备环境',installing:'安装 ComfyUI 和插件',downloading:'下载模型（最久的一步）',launching:'启动 ComfyUI 和公网隧道'};
