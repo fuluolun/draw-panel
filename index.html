@@ -249,7 +249,8 @@ async function status(){
       B.mode=null;
       // 旧版 v2 会话：ComfyUI 没开 CORS，会拒绝所有跨站请求，本页无法直连 → 引导到云电脑上的临时面板
       const v2End=(N.session_started&&!N.v3)?N.session_started+11.5*3600:V2_END;
-      if(cand==V2_URL&&now<v2End&&!(N.stopped_ts>N.url_ts)){await refreshProxy();SV={phase:'legacy',now,ends_at:v2End,proxy:N.proxy,ntfyOk};renderStatus();return}
+      const v3Starting=N.v3&&N.session_started>N.url_ts&&N.stopped_ts<N.session_started;
+      if(cand==V2_URL&&now<v2End&&!(N.stopped_ts>N.url_ts)&&!v3Starting){await refreshProxy();SV={phase:'legacy',now,ends_at:v2End,proxy:N.proxy,ntfyOk};renderStatus();return}
     }
   }
   let q={running:0,pending:0};
