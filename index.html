@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>云端绘图面板</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0d0f17;color:#e9ecf7;font:16px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.box{max-width:420px;width:calc(100% - 32px);background:#161926;border:1px solid #2a2f47;border-radius:16px;padding:22px;text-align:center}
+h1{font-size:20px;margin:0 0 12px;background:linear-gradient(90deg,#7c6cff,#35d0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+a.btn,button{display:block;width:100%;box-sizing:border-box;margin-top:12px;padding:13px;border:0;border-radius:12px;background:linear-gradient(90deg,#7c6cff,#35d0ff);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.mut{color:#8b92b0;font-size:13px;word-break:break-all}
+</style>
+</head>
+<body>
+<div class="box">
+<h1>🎨 云端绘图面板</h1>
+<p id="msg">正在查找当前地址…</p>
+<p id="link" class="mut"></p>
+<a id="go" class="btn" style="display:none">进入绘图面板 →</a>
+<button id="retry" style="display:none" onclick="run()">重试</button>
+<p class="mut">请把本页加入书签，地址固定不变。</p>
+</div>
+<script>
+const TOPIC='panel-a480a0a1b6fe';
+const RE=/https:\/\/[a-z0-9-]+\.free\.pinggy\.net\b/;
+function pick(text){
+  let best=null;
+  for(const line of text.split('\n')){
+    if(!line.trim())continue;
+    let m;try{m=JSON.parse(line)}catch(e){continue}
+    if(m.event!=='message')continue;
+    const u=(RE.exec(m.click||'')||RE.exec(m.message||'')||[])[0];
+    if(u&&(!best||m.time>=best.time))best={url:u,time:m.time};
+  }
+  return best;
+}
+async function run(){
+  const msg=document.getElementById('msg'),go=document.getElementById('go'),rt=document.getElementById('retry'),lk=document.getElementById('link');
+  rt.style.display='none';go.style.display='none';msg.textContent='正在查找当前地址…';
+  let text;
+  try{
+    const r=await fetch(`https://ntfy.sh/${TOPIC}/json?poll=1&since=24h&_=${Date.now()}`,{cache:'no-store'});
+    if(!r.ok)throw new Error(r.status);
+    text=await r.text();
+  }catch(e){
+    msg.textContent='无法获取地址（ntfy 连接失败）。请开 VPN 后重试。';rt.style.display='block';return;
+  }
+  const b=pick(text);
+  if(!b){msg.textContent='暂时没有找到面板地址，请稍后再试。';rt.style.display='block';return}
+  go.href=b.url;go.style.display='block';lk.textContent=b.url;
+  msg.textContent='正在跳转…';
+  if(!location.search.includes('stay'))setTimeout(()=>location.replace(b.url),800);
+}
+window.addEventListener('pageshow',run);
+</script>
+</body>
+</html>
