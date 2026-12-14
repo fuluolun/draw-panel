@@ -330,7 +330,7 @@ async function proxyStats(base){
 }
 
 // ===== ntfy 状态 =====
-const N={tunnel:'',gpu:null,t0:0,last:'',last_ts:0,url:null,url_ts:0,session_started:0,v3:false,stage:'',stage_ts:0,stopped:'',stopped_ts:0,ack_ts:0,busy:'',busy_ts:0,failed:'',failed_ts:0,proxy:null};
+const N={dsw:false,dsw_st:'',dsw_st_ts:0,tunnel:'',gpu:null,t0:0,last:'',last_ts:0,url:null,url_ts:0,session_started:0,v3:false,stage:'',stage_ts:0,stopped:'',stopped_ts:0,ack_ts:0,busy:'',busy_ts:0,failed:'',failed_ts:0,proxy:null};
 function applyMsg(m){
   const txt=(m.message||'').trim(),t=m.time||0;
   let x=txt.match(/^URL (https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:trycloudflare\.com|lhr\.life|localhost\.run|serveousercontent\.com|serveo\.net))/);   // 主隧道 cloudflared，备用 localhost.run / serveo
@@ -340,6 +340,8 @@ function applyMsg(m){
   if(x){if(t>=N.session_started-5)N.tunnel=x[1];return}
   x=txt.match(/^INFO gpu=(\S+) count=(\d+) t0=(\d+)/);
   if(x){if(t>=N.session_started-5){N.gpu={name:x[1].replace(/_/g,' '),count:+x[2]};N.t0=+x[3]}return}
+  x=txt.match(/^STATE dsw (\S+)/);
+  if(x){N.dsw=true;if(t>=N.dsw_st_ts){N.dsw_st=x[1];N.dsw_st_ts=t}return}
   if(txt.startsWith('STATE start-ack')){N.ack_ts=t;return}
   if(txt.startsWith('STATE start-busy')){N.busy=txt.split(' ')[2]||'';N.busy_ts=t;return}
   if(txt.startsWith('STATE start-failed')){N.failed=txt.slice(19);N.failed_ts=t;return}
@@ -423,6 +425,10 @@ async function statusOnce(){
   if(phase=='online'&&/^⚠ 绘图服务(还在启动中|没有在运行|没有连接)/.test($('#err').textContent))$('#err').textContent='';
   renderStatus();
 }
+const DSW_CN={Stopped:'正在开机…',Starting:'正在开机…',Creating:'正在开机…',Queuing:'排队等待 GPU 资源',ResourceAllocating:'正在分配 GPU',
+  EnvPreparing:'准备环境',Recovering:'正在恢复实例',Updating:'正在更新实例配置',Saved:'准备环境',SaveFailed:'准备环境',
+  Running:'实例已开机，正在启动 ComfyUI',Stopping:'实例正在关机',Failed:'实例启动失败',Deleting:'实例正在删除'};
+const dswStage=()=>N.dsw_st?(DSW_CN[N.dsw_st]||('实例状态：'+N.dsw_st)):'已发送启动请求，正在开机…';
 const STAGE_CN={starting:'已分配 GPU，正在准备环境',installing:'安装 ComfyUI 和插件',downloading:'下载模型（最久的一步）',launching:'启动 ComfyUI 和公网隧道'};
 const hhmm=ts=>{const d=new Date(ts*1000);return d.getHours().toString().padStart(2,'0')+':'+d.getMinutes().toString().padStart(2,'0')};
 const mmss=s=>Math.floor(s/60)+' 分 '+String(Math.floor(s%60)).padStart(2,'0')+' 秒';
@@ -443,9 +449,11 @@ function renderStatus(){
   }else if(r.phase=='starting'){
     const el=r.since?Math.max(0,r.now-r.since):0;
     st.innerHTML=`<span><i class="dot" style="background:var(--warn);box-shadow:0 0 10px var(--warn)"></i><b>绘图服务启动中…</b></span>`;
-    const stage=STAGE_CN[r.stage]||(N.ack_ts>=(r.since||0)-5?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待云电脑响应…');
-    svc.innerHTML=`<div class="bar" style="margin-top:4px"><i style="width:${Math.min(95,el/(13*60)*100)}%"></i></div>
-     <div class="expl" style="margin-top:6px"><b>启动中，约 ${Math.max(1,Math.ceil(15-el/60))} 分钟后可用</b>（已用 ${mmss(el)}）· 当前：${stage}<br>冷启动一般 10-15 分钟，好了会自动切换，不用刷新页面。</div>`;
+    const isDsw=N.dsw&&N.dsw_st_ts>=(r.since||0)-60;
+    const stage=isDsw?(STAGE_CN[r.stage]&&r.stage!='starting'&&N.stage_ts>N.dsw_st_ts?STAGE_CN[r.stage]:dswStage()):(STAGE_CN[r.stage]||(N.ack_ts>=(r.since||0)-5?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待云电脑响应…'));
+    const est=isDsw?5:15,bar=isDsw?4:13;
+    svc.innerHTML=`<div class="bar" style="margin-top:4px"><i style="width:${Math.min(95,el/(bar*60)*100)}%"></i></div>
+     <div class="expl" style="margin-top:6px"><b>${el<est*60?`启动中，约 ${Math.max(1,Math.ceil(est-el/60))} 分钟后可用`:'启动中，比预计稍慢，请再等等'}</b>（已用 ${mmss(el)}）· 当前：${stage}<br>${isDsw?'冷启动一般 3-5 分钟':'冷启动一般 10-15 分钟'}，好了会自动切换，不用刷新页面。</div>`;
   }else if(r.phase=='verifying'||r.phase=='unreachable'){
     const v=r.phase=='verifying';
     st.innerHTML=`<span><i class="dot" style="background:var(--warn);box-shadow:0 0 10px var(--warn)"></i><b>${v?'正在验证地址…':'地址暂时连不上'}</b></span>${r.can_stop?'<button class="stopbtn" id="stopb">立即关闭</button>':''}`;
@@ -461,13 +469,13 @@ function renderStatus(){
       +(r.failed?` 上次启动失败：${r.failed}`:'');
     st.innerHTML=`<span><i class="dot off"></i><b>绘图服务已关闭</b></span>`;
     svc.innerHTML=`<button class="big" id="startb">🚀 启动绘图服务</button>
-     <div class="expl">${why} 点一下会在 Kaggle 上开一台 T4 显卡云电脑，<b>冷启动约 10-15 分钟</b>，好了自动切换。<br>不用时<b>闲置 30 分钟自动关闭</b>，也可以随时点「立即关闭」，节省每周 GPU 额度。</div>`;
+     <div class="expl">${why} ${N.dsw?'点一下会开阿里云的 A10 显卡云电脑，<b>冷启动约 3-5 分钟</b>，好了自动切换。<br>不用时<b>闲置约 50 分钟自动关闭</b>，也可以随时点「立即关闭」，节省免费额度。':'点一下会在 Kaggle 上开一台 T4 显卡云电脑，<b>冷启动约 10-15 分钟</b>，好了自动切换。<br>不用时<b>闲置 30 分钟自动关闭</b>，也可以随时点「立即关闭」，节省每周 GPU 额度。'}</div>`;
     $('#startb').onclick=startSvc;
   }
   if(r.shaky&&r.phase=='online')st.insertAdjacentHTML('beforeend','<span class="pill" style="color:var(--warn)">连接不稳，重新验证中…</span>');
   renderMon();
   const on=r.phase=='online';$('#go').disabled=busy||!on;$('#go').classList.toggle('off',!on);
-  if(!busy)$('#go').textContent=on?'✨ 生成':(r.phase=='verifying'||r.phase=='unreachable')?'⏳ 正在验证地址，请稍候':r.phase=='starting'?'⏳ 启动中，约 '+Math.max(1,Math.ceil(15-(r.since?r.now-r.since:0)/60))+' 分钟后可生成':'✨ 生成（请先启动绘图服务）';
+  if(!busy)$('#go').textContent=on?'✨ 生成':(r.phase=='verifying'||r.phase=='unreachable')?'⏳ 正在验证地址，请稍候':r.phase=='starting'?'⏳ 启动中，约 '+Math.max(1,Math.ceil((N.dsw?5:15)-(r.since?r.now-r.since:0)/60))+' 分钟后可生成':'✨ 生成（请先启动绘图服务）';
 }
 // ===== 运行监控卡 =====
 const Q={ts:0};
@@ -492,13 +500,14 @@ function renderMon(){
     const vram=devs.reduce((a,d)=>a+(d.vram_total||0),0)/1073741824;
     $('#m_gpu').textContent=`${nm.replace(/^Tesla\s*/,'')} × ${devs.length}`;$('#m_gpu2').textContent=`${nm} · 共 ${vram.toFixed(0)} GB 显存（实测）`}
   else if(N.gpu&&active){$('#m_gpu').textContent=`${N.gpu.name.replace(/^Tesla\s*/,'')} × ${N.gpu.count}`;$('#m_gpu2').textContent='由内核启动时上报'}
+  else if(starting&&N.dsw){$('#m_gpu').textContent='A10';$('#m_gpu2').textContent='预期（阿里云 A10，GPU 就绪后以实测为准）'}
   else if(starting){$('#m_gpu').textContent='T4 × 2';$('#m_gpu2').textContent='预期（按 Kaggle 的 T4 机型，GPU 就绪后以实测为准）'}
   else if(r.phase=='legacy'){$('#m_gpu').textContent='T4';$('#m_gpu2').textContent='旧版会话，数量未知'}
   else{$('#m_gpu').textContent='—';$('#m_gpu2').textContent='服务未运行'}
   tickMon();
   let stage='—',pct=0;
   if(live){stage='在线 · ComfyUI 已就绪';pct=100}
-  else if(starting){const i=STAGES.indexOf(r.stage);stage=(STAGE_CN[r.stage]||(N.ack_ts?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待响应'));pct=i>=0?(i+1)/(STAGES.length+1)*100:5}
+  else if(starting){const i=STAGES.indexOf(r.stage);stage=N.dsw?(r.stage&&r.stage!='starting'&&STAGE_CN[r.stage]&&N.stage_ts>N.dsw_st_ts?STAGE_CN[r.stage]:dswStage()):(STAGE_CN[r.stage]||(N.ack_ts?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待响应'));pct=N.dsw?({Stopped:10,Starting:15,Creating:15,Queuing:15,ResourceAllocating:30,EnvPreparing:50,Running:75}[N.dsw_st]||10):(i>=0?(i+1)/(STAGES.length+1)*100:5)}
   else if(r.phase=='verifying'){stage='已拿到地址，正在验证能否连通';pct=92}
   else if(r.phase=='unreachable'){stage='地址暂时连不上（等待自动切换备用隧道）';pct=92}
   else if(r.phase=='legacy'){stage='旧版会话运行中';pct=100}
@@ -589,7 +598,7 @@ async function startSvc(){
   status();
 }
 async function stopSvc(){
-  if(!confirm('确定现在关闭绘图服务吗？正在生成的任务会中断。下次使用需要重新冷启动（约10-15分钟）。'))return;
+  if(!confirm('确定现在关闭绘图服务吗？正在生成的任务会中断。下次使用需要重新冷启动（'+(N.dsw?'约3-5分钟':'约10-15分钟')+'）。'))return;
   try{await ntfyPub(CTL_TOPIC,'stop');window.stopSent=Date.now()/1000;toast('已发送关闭指令，约 1 分钟内关闭')}catch(e){toast('关闭请求失败')}
   status();
 }
