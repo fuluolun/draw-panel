@@ -795,25 +795,33 @@ $('#go').onclick=async()=>{
   const t0=Date.now();let timer;
   try{
     if(B.mode=='blind'){await genBlind(d,t0,est);return}
-    const r=await api('prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:buildGraph(d)})});
-    const j=await r.json();if(j.node_errors&&Object.keys(j.node_errors).length)throw new Error('提交失败 '+JSON.stringify(j.node_errors).slice(0,200));
-    const pid=j.prompt_id;CUR.pid=pid;if(CUR.cancelled){await doCancel(CUR);await waitIdle(pid);throw new CancelErr()}let state='pending',ahead=0;
+    // Krea2 多张改成逐张提交（每张 batch 1、种子 +1）：A10 24G 上 1536×1024 × 2 一次出会爆显存
+    const parts=d.base=='krea2'&&d.count>1?Array.from({length:d.count},(_,k)=>({...d,count:1,seed:d.seed+k})):[d];
+    const imgs=[];let state='pending',ahead=0;
     timer=setInterval(()=>{const el=(Date.now()-t0)/1000;$('#bar').style.width=(state=='pending'?3:Math.min(95,5+90*(1-Math.exp(-el/est*1.6))))+'%';
-      $('#progtxt').textContent=(state=='pending'?`排队中，前面还有 ${ahead} 个任务… `:'正在绘制… ')+`已用 ${Math.round(el)} 秒（预计约 ${Math.round(est)} 秒）`},500);
+      $('#progtxt').textContent=(state=='pending'?`排队中，前面还有 ${ahead} 个任务… `:'正在绘制'+(parts.length>1?`第 ${imgs.length+1}/${parts.length} 张`:'')+'… ')+`已用 ${Math.round(el)} 秒（预计约 ${Math.round(est)} 秒）`},500);
+    for(const part of parts){
+    const r=await api('prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:buildGraph(part)})});
+    const j=await r.json();if(j.node_errors&&Object.keys(j.node_errors).length)throw new Error('提交失败 '+JSON.stringify(j.node_errors).slice(0,200));
+    const pid=j.prompt_id;CUR.pid=pid;if(CUR.cancelled){await doCancel(CUR);await waitIdle(pid);throw new CancelErr()}
     while(true){
       for(let w=0;w<4;w++){await new Promise(r=>setTimeout(r,500));if(CUR.cancelled){await doCancel(CUR);await waitIdle(pid);throw new CancelErr()}}
       const h=await (await api('history/'+pid)).json();
       if(h[pid]){const v=h[pid];
         if(v.status&&v.status.status_str=='success'){
-          const imgs=[];for(const o of Object.values(v.outputs||{}))for(const i of o.images||[])if(i.type=='output')imgs.push(i);
-          const cfg={styles:Object.fromEntries(d.loras.map(l=>[l.id,l.strength])),size:d.size,count:d.count,mode:d.mode,seed:d.seed,raw,neg:d.negative||'',base:d.base,k2s:d.base=='krea2'?Object.fromEntries(d.k2s.map(l=>[l.id,l.strength])):undefined};   // 每张图都记下全部设置，方便「用同样设置再生成」
-          localStorage.setItem(KEY,JSON.stringify(imgs.map(i=>({...i,prompt:d.prompt,seed:d.seed,cfg,ts:Date.now()})).concat(hist()).slice(0,120)));
-          $('#bar').style.width='100%';$('#progtxt').textContent=`完成，用时 ${Math.round((Date.now()-t0)/1000)} 秒 · 种子 ${d.seed}`;
-          document.querySelector('.tabs button[data-t=mine]').click();renderMine();$('#mine').scrollIntoView({behavior:'smooth',block:'start'});break}
+          for(const o of Object.values(v.outputs||{}))for(const i of o.images||[])if(i.type=='output')imgs.push(i);break}
         let err='生成失败';for(const m of (v.status&&v.status.messages)||[])if(m[0]=='execution_error')err=(m[1].exception_message||err).slice(0,300);
+        if(/out of memory|Allocation on device/i.test(err))err='显存不够：请把生成数量改成 1 张，或换方图再试。（'+err.split('\n')[0].slice(0,80)+'）';
         throw new Error(err)}
       const q=await (await api('queue')).json();
       if(q.queue_running.some(x=>x[1]==pid))state='running';else{const i=q.queue_pending.findIndex(x=>x[1]==pid);if(i>=0){state='pending';ahead=i+q.queue_running.length}}
+    }
+    }
+    {
+          const cfg={styles:Object.fromEntries(d.loras.map(l=>[l.id,l.strength])),size:d.size,count:d.count,mode:d.mode,seed:d.seed,raw,neg:d.negative||'',base:d.base,k2s:d.base=='krea2'?Object.fromEntries(d.k2s.map(l=>[l.id,l.strength])):undefined};   // 每张图都记下全部设置，方便「用同样设置再生成」
+          localStorage.setItem(KEY,JSON.stringify(imgs.map(i=>({...i,prompt:d.prompt,seed:d.seed,cfg,ts:Date.now()})).concat(hist()).slice(0,120)));
+          $('#bar').style.width='100%';$('#progtxt').textContent=`完成，用时 ${Math.round((Date.now()-t0)/1000)} 秒 · 种子 ${d.seed}`;
+          document.querySelector('.tabs button[data-t=mine]').click();renderMine();$('#mine').scrollIntoView({behavior:'smooth',block:'start'});
     }
   }catch(e){
     if(e instanceof CancelErr){$('#err').textContent='';$('#prog').classList.remove('on');toast('已取消生成')}
