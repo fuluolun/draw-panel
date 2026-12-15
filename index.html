@@ -330,7 +330,7 @@ async function proxyStats(base){
 }
 
 // ===== ntfy 状态 =====
-const N={dsw:false,dsw_st:'',dsw_st_ts:0,tunnel:'',gpu:null,t0:0,last:'',last_ts:0,url:null,url_ts:0,session_started:0,v3:false,stage:'',stage_ts:0,stopped:'',stopped_ts:0,ack_ts:0,busy:'',busy_ts:0,failed:'',failed_ts:0,proxy:null};
+const N={ack_ts_after_click(t){return this.ack_ts>=t-5},dsw:false,dsw_st:'',dsw_st_ts:0,tunnel:'',gpu:null,t0:0,last:'',last_ts:0,url:null,url_ts:0,session_started:0,v3:false,stage:'',stage_ts:0,stopped:'',stopped_ts:0,ack_ts:0,busy:'',busy_ts:0,failed:'',failed_ts:0,proxy:null};
 function applyMsg(m){
   const txt=(m.message||'').trim(),t=m.time||0;
   let x=txt.match(/^URL (https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:trycloudflare\.com|lhr\.life|localhost\.run|serveousercontent\.com|serveo\.net))/);   // 主隧道 cloudflared，备用 localhost.run / serveo
@@ -416,6 +416,8 @@ async function statusOnce(){
   if(stats)phase=(window.stopSent&&now-window.stopSent<300&&N.stopped_ts<window.stopSent)?'stopping':'online';
   else if(N.v3&&N.url&&!OVERRIDE&&N.url_ts>=Math.max(startRef,N.session_started-5)&&N.stopped_ts<N.url_ts&&now-Math.max(B.lastGoodTs||0,N.url_ts)<10*60)phase=now-N.url_ts<180&&(!B.lastGood||B.lastGood!=N.url)?'verifying':'unreachable';   // 有地址但还没验证通过：不显示在线
   else if(startRef&&now-startRef<45*60&&N.stopped_ts<startRef&&!(N.failed_ts>startRef))phase='starting';
+  // 点了启动，但 3 分钟内后台既没有确认也没有开始启动：请求没送到，回到可启动状态，让用户能再点一次
+  if(phase=='starting'&&startClicked&&!N.ack_ts_after_click(startClicked/1000)&&now-startClicked/1000>180&&!(N.session_started>startClicked/1000)&&!(N.busy_ts>=startClicked/1000-5)&&!(N.dsw_st_ts>startClicked/1000))phase='offline';
   else if(N.session_started>N.stopped_ts&&N.session_started>N.url_ts&&now-N.session_started<45*60)phase='starting';
   else phase='offline';
   lastPhase=phase;
@@ -428,7 +430,7 @@ async function statusOnce(){
 const DSW_CN={Stopped:'正在开机…',Starting:'正在开机…',Creating:'正在开机…',Queuing:'排队等待 GPU 资源',ResourceAllocating:'正在分配 GPU',
   EnvPreparing:'准备环境',Recovering:'正在恢复实例',Updating:'正在更新实例配置',Saved:'准备环境',SaveFailed:'准备环境',
   Running:'实例已开机，正在启动 ComfyUI',Stopping:'实例正在关机',Failed:'实例启动失败',Deleting:'实例正在删除'};
-const dswStage=()=>N.dsw_st?(DSW_CN[N.dsw_st]||('实例状态：'+N.dsw_st)):'已发送启动请求，正在开机…';
+const dswStage=()=>{const since=(SV&&SV.since)||0;if(!N.dsw_st||N.dsw_st_ts<since-60)return N.ack_ts>=since-5?'启动请求已收到，正在开机…':'已发送启动请求，正在开机…';return DSW_CN[N.dsw_st]||('实例状态：'+N.dsw_st)};
 const STAGE_CN={starting:'已分配 GPU，正在准备环境',installing:'安装 ComfyUI 和插件',downloading:'下载模型（最久的一步）',launching:'启动 ComfyUI 和公网隧道'};
 const hhmm=ts=>{const d=new Date(ts*1000);return d.getHours().toString().padStart(2,'0')+':'+d.getMinutes().toString().padStart(2,'0')};
 const mmss=s=>Math.floor(s/60)+' 分 '+String(Math.floor(s%60)).padStart(2,'0')+' 秒';
@@ -449,7 +451,7 @@ function renderStatus(){
   }else if(r.phase=='starting'){
     const el=r.since?Math.max(0,r.now-r.since):0;
     st.innerHTML=`<span><i class="dot" style="background:var(--warn);box-shadow:0 0 10px var(--warn)"></i><b>绘图服务启动中…</b></span>`;
-    const isDsw=N.dsw&&N.dsw_st_ts>=(r.since||0)-60;
+    const isDsw=N.dsw;   // 阿里云后端：即使上一次状态是关机，也按阿里云的阶段和 3-5 分钟来显示
     const stage=isDsw?(STAGE_CN[r.stage]&&r.stage!='starting'&&N.stage_ts>N.dsw_st_ts?STAGE_CN[r.stage]:dswStage()):(STAGE_CN[r.stage]||(N.ack_ts>=(r.since||0)-5?'排队等待 Kaggle 分配 GPU':'已发送启动请求，等待云电脑响应…'));
     const est=isDsw?5:15,bar=isDsw?4:13;
     svc.innerHTML=`<div class="bar" style="margin-top:4px"><i style="width:${Math.min(95,el/(bar*60)*100)}%"></i></div>
@@ -464,10 +466,12 @@ function renderStatus(){
     svc.innerHTML=(r.proxy?`<a class="big" style="display:block;text-align:center;text-decoration:none" href="${r.proxy}">👉 打开今天的临时面板</a>`:'<div class="expl">临时面板地址暂时没取到，请稍后刷新。</div>')+
      `<div class="expl">现在跑的是旧版会话（今晚 ${hhmm(r.ends_at)} 左右结束），它不允许本页直接连接，请先用上面的临时面板（首次打开点一下 pinggy 提示页的继续）。<br>旧版结束后再来本页点「启动绘图服务」，新版会话就能直接在这里用，闲置 30 分钟自动关闭。</div>`;
   }else{
-    const why=r.ntfyOk===false?'⚠ 状态服务器(ntfy)连不上，请开 VPN 后刷新。':
+    let why=r.ntfyOk===false?'⚠ 状态服务器(ntfy)连不上，请开 VPN 后刷新。':
       (N.stopped=='stopped-idle'?`上次因闲置 30 分钟已于 ${hhmm(N.stopped_ts)} 自动关闭。`:N.stopped=='stopped-manual'?`已于 ${hhmm(N.stopped_ts)} 手动关闭。`:N.stopped=='stopped-timelimit'?'上次已到最长时限自动结束。':'')
       +(r.failed?` 上次启动失败：${r.failed}`:'');
+    const lost=startClicked&&Date.now()-startClicked>180e3&&!(N.ack_ts>=startClicked/1000-5)&&!(N.session_started>startClicked/1000);
     st.innerHTML=`<span><i class="dot off"></i><b>绘图服务已关闭</b></span>`;
+    if(lost)why+=' 上次的启动请求没有被后台收到，请再点一次「启动绘图服务」。';
     svc.innerHTML=`<button class="big" id="startb">🚀 启动绘图服务</button>
      <div class="expl">${why} ${N.dsw?'点一下会开阿里云的 A10 显卡云电脑，<b>冷启动约 3-5 分钟</b>，好了自动切换。<br>不用时<b>闲置约 50 分钟自动关闭</b>，也可以随时点「立即关闭」，节省免费额度。':'点一下会在 Kaggle 上开一台 T4 显卡云电脑，<b>冷启动约 10-15 分钟</b>，好了自动切换。<br>不用时<b>闲置 30 分钟自动关闭</b>，也可以随时点「立即关闭」，节省每周 GPU 额度。'}</div>`;
     $('#startb').onclick=startSvc;
