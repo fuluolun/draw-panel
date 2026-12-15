@@ -417,9 +417,10 @@ async function statusOnce(){
   else if(N.v3&&N.url&&!OVERRIDE&&N.url_ts>=Math.max(startRef,N.session_started-5)&&N.stopped_ts<N.url_ts&&now-Math.max(B.lastGoodTs||0,N.url_ts)<10*60)phase=now-N.url_ts<180&&(!B.lastGood||B.lastGood!=N.url)?'verifying':'unreachable';   // 有地址但还没验证通过：不显示在线
   else if(startRef&&now-startRef<45*60&&N.stopped_ts<startRef&&!(N.failed_ts>startRef))phase='starting';
   // 点了启动，但 3 分钟内后台既没有确认也没有开始启动：请求没送到，回到可启动状态，让用户能再点一次
-  if(phase=='starting'&&startClicked&&!N.ack_ts_after_click(startClicked/1000)&&now-startClicked/1000>180&&!(N.session_started>startClicked/1000)&&!(N.busy_ts>=startClicked/1000-5)&&!(N.dsw_st_ts>startClicked/1000))phase='offline';
   else if(N.session_started>N.stopped_ts&&N.session_started>N.url_ts&&now-N.session_started<45*60)phase='starting';
   else phase='offline';
+  // 点了启动，但 3 分钟内后台既没有确认也没有开始启动：请求没送到，回到可启动状态，让用户能再点一次
+  if(phase=='starting'&&startClicked&&!N.ack_ts_after_click(startClicked/1000)&&now-startClicked/1000>180&&!(N.session_started>startClicked/1000)&&!(N.busy_ts>=startClicked/1000-5)&&!(N.dsw_st_ts>startClicked/1000))phase='offline';
   lastPhase=phase;
   const since=phase=='starting'?(Math.min(...[N.ack_ts,startClicked/1000,N.session_started].filter(x=>x&&now-x<45*60))||N.session_started):null;
   SV={phase,now,stats,q,since,ntfyOk,shaky,can_stop:N.v3,ends_at:N.session_started?N.session_started+(N.dswS?8:11.5)*3600:null,dswS:N.dswS,
