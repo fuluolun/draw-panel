@@ -335,7 +335,7 @@ function applyMsg(m){
   const txt=(m.message||'').trim(),t=m.time||0;
   let x=txt.match(/^URL (https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:trycloudflare\.com|lhr\.life|localhost\.run|serveousercontent\.com|serveo\.net))/);   // 主隧道 cloudflared，备用 localhost.run / serveo
   if(x){if(t>=N.url_ts){N.url=x[1];N.url_ts=t}return}
-  if(txt.startsWith('STATE starting')||txt.startsWith('v2 kernel started')){N.session_started=t;N.v3=txt.includes('v3');N.stage='starting';N.stage_ts=t;N.last='';N.last_ts=0;N.gpu=null;N.t0=0;N.tunnel='';return}
+  if(txt.startsWith('STATE starting')||txt.startsWith('v2 kernel started')){N.session_started=t;N.v3=txt.includes('v3')||txt.includes('dsw');N.dswS=txt.includes('dsw');N.stage='starting';N.stage_ts=t;N.last='';N.last_ts=0;N.gpu=null;N.t0=0;N.tunnel='';return}
   x=txt.match(/^INFO tunnel=(\S+)/);
   if(x){if(t>=N.session_started-5)N.tunnel=x[1];return}
   x=txt.match(/^INFO gpu=(\S+) count=(\d+) t0=(\d+)/);
@@ -404,7 +404,7 @@ async function statusOnce(){
     if(B.lastGood&&lastGoodStats&&!stoppedAfter&&probeFails<3&&lastPhase=='online'){stats=lastGoodStats;B.mode='direct';B.comfy=B.lastGood;shaky=true}
     else{
       B.mode=null;
-      const v2End=(N.session_started&&!N.v3)?N.session_started+11.5*3600:V2_END;
+      const v2End=(N.session_started&&!N.v3)?N.session_started+(N.dswS?8:11.5)*3600:V2_END;
       const v3Starting=N.v3&&N.session_started>N.url_ts&&N.stopped_ts<N.session_started;
       if(!OVERRIDE&&!N.url&&now<v2End&&!(N.stopped_ts>N.url_ts)&&!v3Starting){await refreshProxy();SV={phase:'legacy',now,ends_at:v2End,proxy:N.proxy,ntfyOk};renderStatus();return}
     }
@@ -420,7 +420,7 @@ async function statusOnce(){
   else phase='offline';
   lastPhase=phase;
   const since=phase=='starting'?(Math.min(...[N.ack_ts,startClicked/1000,N.session_started].filter(x=>x&&now-x<45*60))||N.session_started):null;
-  SV={phase,now,stats,q,since,ntfyOk,shaky,can_stop:N.v3,ends_at:N.session_started?N.session_started+11.5*3600:null,
+  SV={phase,now,stats,q,since,ntfyOk,shaky,can_stop:N.v3,ends_at:N.session_started?N.session_started+(N.dswS?8:11.5)*3600:null,dswS:N.dswS,
       stage:N.stage_ts>=(since||0)-5?N.stage:'',failed:N.failed_ts>startRef?N.failed:'',busy:N.busy_ts>=startRef-5?N.busy:''};
   if(phase=='online'&&/^⚠ 绘图服务(还在启动中|没有在运行|没有连接)/.test($('#err').textContent))$('#err').textContent='';
   renderStatus();
@@ -444,7 +444,7 @@ function renderStatus(){
      <span class="pill">显存 ${d.vram_total?gb(d.vram_total-d.vram_free):'?'} / ${gb(d.vram_total)} GB</span>
      <span class="pill">队列：运行 ${r.q.running} · 等待 ${r.q.pending}</span>
      ${r.can_stop&&r.phase=='online'?'<button class="stopbtn" id="stopb">立即关闭</button>':''}`;
-    svc.innerHTML=`<div class="expl">${r.can_stop?'💤 闲置 30 分钟（没有生成任务）会自动关闭，节省 GPU 额度。':'⏰ 本次会话是旧版本，不会自动关闭。'}${r.ends_at?` 最晚 ${hhmm(r.ends_at)} 左右结束。`:''}</div>`;
+    svc.innerHTML=`<div class="expl">${r.dswS?'💤 闲置 50 分钟（没有生成任务）会自动关闭并关机，节省免费额度。':r.can_stop?'💤 闲置 30 分钟（没有生成任务）会自动关闭，节省 GPU 额度。':'⏰ 本次会话是旧版本，不会自动关闭。'}${r.ends_at?` 最晚 ${hhmm(r.ends_at)} 左右结束。`:''}</div>`;
     const sb=$('#stopb');if(sb)sb.onclick=stopSvc;}
   }else if(r.phase=='starting'){
     const el=r.since?Math.max(0,r.now-r.since):0;
